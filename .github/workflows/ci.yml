@@ -72,6 +72,10 @@ jobs:
       - name: Test (version contract)
         run: npm run test:version
 
+      # 绑定客户新增的 `wp_ins_id`：取值域 100..=1123 / wire 字段名必须是 snake_case / 旧后端缺字段按未知展示。
+      - name: Test (wp ins id contract)
+        run: npm run test:wp-ins-id
+
 # 说明：本文件原先逐字节复制自 wist-gateway-web 的 ci.yml，已按本项目的实际能力收敛。
 # 本仓已加 tests/ 与 `test:agent-package-push`（发布 ② 契约），故恢复了对应步骤。
 # 仍**未**恢复的两条（属 gateway 侧 / 本仓尚不具备）：

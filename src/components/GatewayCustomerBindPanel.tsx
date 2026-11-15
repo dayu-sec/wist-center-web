@@ -1,8 +1,9 @@
-import type { FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   useBindGatewayCustomer,
   useGatewayBindCommand,
   useGatewayBindingHistory,
+  useReleaseGatewayWpInsId,
 } from "../hooks";
 import {
   Badge,
@@ -18,6 +19,12 @@ import {
   formatDateTime,
 } from "./ui";
 import { commandStateLabel, commandStateTone } from "./gatewayOps";
+import {
+  WP_INS_ID_MAX,
+  WP_INS_ID_MIN,
+  parseWpInsId,
+  wpInsIdLabel,
+} from "./wpInsId";
 import styles from "./GatewayCustomerBindPanel.module.css";
 
 /** 详情页已有的**当前**绑定事实（来自实例列表视图，10s 轮询）。 */
@@ -25,6 +32,13 @@ export interface CurrentBinding {
   customerId?: string | null;
   status?: string | null;
   revision?: number | null;
+  /** wparse 事件号的实例段（`WP_INS_ID`）；旧后端不返回。 */
+  wpInsId?: number | null;
+  /** 实例号显式释放的时刻 / 操作者；非空 = 已释放。 */
+  wpInsIdReleasedAt?: string | null;
+  wpInsIdReleasedBy?: string | null;
+  /** 网关归档时刻；非空 = 已归档（只有已归档网关可释放实例号）。 */
+  archivedAt?: string | null;
   appliedRevision?: number | null;
   appliedAt?: string | null;
   lastError?: string | null;
@@ -41,7 +55,16 @@ export function GatewayCustomerBindPanel({
   current?: CurrentBinding;
 }) {
   const mutation = useBindGatewayCustomer();
+  const release = useReleaseGatewayWpInsId();
+  // 表单级错误（原生 min/max 已拦一层；这里兜底“浏览器没拦住的非法值”）。
+  const [formError, setFormError] = useState<string | null>(null);
   const currentGatewayId = gatewayId?.trim() ?? "";
+  // 切换网关时清掉上一台的释放回执 / 表单错误，避免串台。
+  const resetRelease = release.reset;
+  useEffect(() => {
+    resetRelease();
+    setFormError(null);
+  }, [currentGatewayId, resetRelease]);
   // 换绑审计：只有详情页（已知 gatewayId）能查；10s 轮询随实例列表一起刷新。
   const history = useGatewayBindingHistory(currentGatewayId);
   const events = [...(history.data?.data ?? [])].reverse();
@@ -58,15 +81,46 @@ export function GatewayCustomerBindPanel({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    const wpInsId = parseWpInsId(String(data.get("wpInsId") ?? ""));
+    if (wpInsId === null) {
+      setFormError(
+        `实例号必须是 ${WP_INS_ID_MIN}..=${WP_INS_ID_MAX} 之间的整数（wparse 事件号实例段）`,
+      );
+      return;
+    }
+    setFormError(null);
     mutation.mutate({
       gatewayId: currentGatewayId || String(data.get("gatewayId") ?? ""),
       customerId: String(data.get("customerId") ?? ""),
+      wpInsId,
       // 绑定接口仍要求 requested_by；当前管理端没有独立用户字段，沿用默认管理身份。
       requestedBy: "admin",
     });
   }
 
   const binding = mutation.data;
+
+  /** 车道展示：已释放时把时刻 / 操作者一并带上（避免把“已释放”误读成“仍占用”）。 */
+  function laneLabel(
+    lane: number | null | undefined,
+    releasedAt: string | null | undefined,
+    releasedBy: string | null | undefined,
+  ): string {
+    const base = wpInsIdLabel(lane);
+    if (!releasedAt) return base;
+    const by = releasedBy ? ` · ${releasedBy}` : "";
+    return `${base}（已释放${by} · ${formatDateTime(releasedAt)}）`;
+  }
+
+  function handleRelease() {
+    if (!currentGatewayId) return;
+    const confirmed = window.confirm(
+      `确认释放网关 ${currentGatewayId} 的实例号 ${wpInsIdLabel(current?.wpInsId)}？\n` +
+        "释放后其他网关可以使用该实例号；该网关若重新上线，中心会自动分配一个空闲实例号。",
+    );
+    if (!confirmed) return;
+    release.mutate({ gatewayId: currentGatewayId, requestedBy: "admin" });
+  }
   // 「当前绑定」只读卡片：版本 / 生效时间 / 失败原因（设计 §7.6 要求看得见）。
   const currentFields: [string, string][] = [];
   if (current?.customerId) {
@@ -74,6 +128,10 @@ export function GatewayCustomerBindPanel({
       ["客户 ID", current.customerId],
       ["状态", bindingStatusLabel(current.status)],
       ["绑定版本", current.revision ? String(current.revision) : "—"],
+      [
+        "实例号（wp_ins_id）",
+        laneLabel(current.wpInsId, current.wpInsIdReleasedAt, current.wpInsIdReleasedBy),
+      ],
       [
         "生效版本",
         current.appliedRevision === null ||
@@ -95,7 +153,7 @@ export function GatewayCustomerBindPanel({
   return (
     <SectionCard
       title="绑定客户"
-      subtitle="为 GateWay 管理实例绑定客户 ID，建立实例与客户的归属关系；绑定后由中心下发到网关数据面（tenant_id）。不支持解绑，换绑会递增绑定版本并触发数据面重新加载。"
+      subtitle="为 GateWay 管理实例绑定客户 ID，建立实例与客户的归属关系；绑定后由中心下发到网关数据面（tenant_id）。不支持解绑，换绑会递增绑定版本并触发数据面重新加载。实例号（wp_ins_id）决定 wparse 事件号的实例段：多站点汇到同一中心时必须互不相同。"
     >
       {currentFields.length > 0 ? (
         <ReceiptCard title="当前绑定" fields={currentFields} />
@@ -120,10 +178,52 @@ export function GatewayCustomerBindPanel({
           <FormField label="客户 ID" hint="例如：cust-acme">
             <TextInput name="customerId" required placeholder="请输入客户 ID" />
           </FormField>
+          <FormField
+            label="实例号（wp_ins_id）"
+            hint={`wparse 事件号的实例段，${WP_INS_ID_MIN}..=${WP_INS_ID_MAX}；全中心唯一，冲突会被中心拒绝（409）`}
+          >
+            <TextInput
+              name="wpInsId"
+              type="number"
+              inputMode="numeric"
+              required
+              min={WP_INS_ID_MIN}
+              max={WP_INS_ID_MAX}
+              step={1}
+              defaultValue={current?.wpInsId ?? ""}
+              placeholder={`${WP_INS_ID_MIN}..=${WP_INS_ID_MAX}`}
+            />
+          </FormField>
         </FormStack>
       </form>
+      {formError ? <ErrorBanner>{formError}</ErrorBanner> : null}
       {mutation.error ? (
         <ErrorBanner>绑定失败：{String(mutation.error)}</ErrorBanner>
+      ) : null}
+      {currentGatewayId && current?.customerId && current.archivedAt ? (
+        current.wpInsIdReleasedAt ? (
+          <p className={styles.historyEmpty}>
+            实例号已释放，可被其他网关重新绑定；这台网关若重新上线，中心会自动分配一个空闲实例号。
+          </p>
+        ) : (
+          <div className={styles.history}>
+            <div className={styles.historyTitle}>释放实例号</div>
+            <div className={styles.historyHint}>
+              仅已归档（离线）网关可释放。释放后该实例号不再参与全中心唯一性校验，
+              可以被其他网关绑定。
+            </div>
+            <PrimaryButton
+              type="button"
+              onClick={handleRelease}
+              disabled={release.isPending}
+            >
+              {release.isPending ? "释放中…" : "释放实例号"}
+            </PrimaryButton>
+            {release.error ? (
+              <ErrorBanner>释放失败：{String(release.error)}</ErrorBanner>
+            ) : null}
+          </div>
+        )
       ) : null}
       {binding ? (
         <ReceiptCard
@@ -131,6 +231,14 @@ export function GatewayCustomerBindPanel({
           fields={[
             ["网关 ID", binding.gatewayId],
             ["客户 ID", binding.customerId],
+            [
+              "实例号（wp_ins_id）",
+              laneLabel(
+                binding.wpInsId,
+                binding.wpInsIdReleasedAt,
+                binding.wpInsIdReleasedBy,
+              ),
+            ],
             ["状态", bindingStatusLabel(binding.status)],
             ["绑定版本", String(binding.revision)],
             [
@@ -147,6 +255,11 @@ export function GatewayCustomerBindPanel({
             ["绑定时间", formatDateTime(binding.boundAt)],
           ]}
         />
+      ) : null}
+      {binding && binding.wpInsId === null ? (
+        <p className={styles.historyEmpty}>
+          中心未回执实例号（<code>wp_ins_id</code>）：当前中心版本还不会保存 / 下发该参数，这次绑定只生效了客户身份。
+        </p>
       ) : null}
       {currentGatewayId ? (
         <div className={styles.history}>
@@ -243,9 +356,13 @@ export function GatewayCustomerBindPanel({
                 >
                   <span className={styles.customer}>{event.customerId}</span>
                   {event.previousCustomerId ? (
-                    <span className={styles.previous}>
-                      ← 换绑自 {event.previousCustomerId}
-                    </span>
+                    event.previousCustomerId === event.customerId ? (
+                      <span className={styles.previous}>← 同客户换车道</span>
+                    ) : (
+                      <span className={styles.previous}>
+                        ← 换绑自 {event.previousCustomerId}
+                      </span>
+                    )
                   ) : (
                     <span className={styles.previous}>首次绑定</span>
                   )}

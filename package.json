@@ -1,7 +1,7 @@
 {
   "name": "wist-center-web",
   "private": true,
-  "version": "0.30.1",
+  "version": "0.31.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,7 @@
     "test:package-form": "tsx tests/package-form.test.ts",
     "test:gateway-targets": "tsx tests/gateway-target-selection.test.ts",
     "test:gateway-ops": "tsx tests/gateway-ops-contract.test.ts",
+    "test:wp-ins-id": "tsx tests/wp-ins-id-contract.test.ts",
     "test:gateway-detail-tabs": "tsx tests/gateway-detail-tabs.test.ts",
     "test:agent-data-manifest": "tsx tests/agent-data-manifest.test.ts",
     "test:agent-detail-route": "tsx tests/agent-detail-route.test.ts",

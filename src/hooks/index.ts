@@ -46,6 +46,7 @@ import {
   publishRelease,
   publishReleaseBatch,
   publishWparseRelease,
+  releaseGatewayWpInsId,
   resolveCosPath,
   resolveGitHubRelease,
   retryUpgradePlan,
@@ -62,6 +63,7 @@ import {
   type PlanRefCommand,
   type PublishReleaseBatchCommand,
   type PublishReleaseCommand,
+  type ReleaseGatewayWpInsIdCommand,
   type ReleasePackage,
   type ReleaseStatus,
   type RetryPlanCommand,
@@ -542,6 +544,21 @@ export function useBindGatewayCustomer() {
       // 刚下发的那条命令要马上出现在「下发记录」里（pending → 会被轮询追到终态）。
       void queryClient.invalidateQueries({
         queryKey: ["gateway-bind-command", command.gatewayId],
+      });
+    },
+  });
+}
+
+export function useReleaseGatewayWpInsId() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (command: ReleaseGatewayWpInsIdCommand) =>
+      releaseGatewayWpInsId(command),
+    // 释放后「当前绑定」与可绑定的空闲车道都变了，列表立即刷新。
+    onSuccess: (_binding, command) => {
+      void queryClient.invalidateQueries({ queryKey: ["gateway-instances"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["gateway-binding-history", command.gatewayId],
       });
     },
   });

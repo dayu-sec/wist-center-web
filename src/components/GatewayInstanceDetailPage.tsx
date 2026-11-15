@@ -47,7 +47,7 @@ export function GatewayInstanceDetailPage() {
     data: instancesData,
     error: instancesError,
     isLoading,
-  } = useGatewayInstances();
+  } = useGatewayInstances(true);
   const instance = instancesData?.data.find(
     (item) => item.gatewayId === gatewayId,
   );
@@ -198,6 +198,10 @@ export function GatewayInstanceDetailPage() {
               customerId: instance.customerId,
               status: instance.bindingStatus,
               revision: instance.bindingRevision,
+              wpInsId: instance.wpInsId,
+              wpInsIdReleasedAt: instance.wpInsIdReleasedAt,
+              wpInsIdReleasedBy: instance.wpInsIdReleasedBy,
+              archivedAt: instance.archivedAt,
               appliedRevision: instance.bindingAppliedRevision,
               appliedAt: instance.bindingAppliedAt,
               lastError: instance.bindingLastError,

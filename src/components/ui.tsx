@@ -69,6 +69,7 @@ export function bindingStatusLabel(
       applied: "已生效",
       drift: "身份漂移（网关上报不一致）",
       failed: "生效失败",
+      released: "实例号已释放",
     }[status] ?? status
   );
 }

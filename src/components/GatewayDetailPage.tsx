@@ -55,8 +55,10 @@ export function GatewayDetailPage() {
   const { data: uptimesData } = useGatewayUptimes([gatewayId]);
   const { data: lifecycleData } = useGatewayLifecycle(gatewayId);
   const lifecycle = lifecycleData?.data ?? [];
-  // 绑定事实在**实例视图**里（状态接口不带绑定字段）：同一份列表也在总览页 10s 轮询。
-  const { data: instancesData } = useGatewayInstances();
+  // 绑定事实在**实例视图**里（状态接口不带绑定字段）。
+  // `includeArchived=true`：已归档网关也可能要在这里看当前绑定 / 释放实例号，
+  // 默认视图会把它们过滤掉，导致面板拿不到 `archivedAt` 与绑定事实。
+  const { data: instancesData } = useGatewayInstances(true);
   const instance = instancesData?.data.find(
     (item) => item.gatewayId === gatewayId,
   );
@@ -296,6 +298,10 @@ export function GatewayDetailPage() {
               customerId: instance?.customerId,
               status: instance?.bindingStatus,
               revision: instance?.bindingRevision,
+              wpInsId: instance?.wpInsId,
+              wpInsIdReleasedAt: instance?.wpInsIdReleasedAt,
+              wpInsIdReleasedBy: instance?.wpInsIdReleasedBy,
+              archivedAt: instance?.archivedAt,
               appliedRevision: instance?.bindingAppliedRevision,
               appliedAt: instance?.bindingAppliedAt,
               lastError: instance?.bindingLastError,

@@ -285,6 +285,11 @@ export interface GatewayInstance {
   /** 绑定下发/生效状态：bound / applied / drift / failed；未绑定 → null。 */
   bindingStatus?: string | null;
   bindingRevision?: number | null;
+  /** 绑定时指定的 wparse 事件号实例段（`WP_INS_ID`，100..=1123）；旧后端不返回 → null。 */
+  wpInsId?: number | null;
+  /** 实例号显式释放的时刻 / 操作者；非空 = 已释放（可被其他网关使用）。 */
+  wpInsIdReleasedAt?: string | null;
+  wpInsIdReleasedBy?: string | null;
   bindingAppliedRevision?: number | null;
   bindingAppliedAt?: string | null;
   bindingLastError?: string | null;
@@ -349,6 +354,11 @@ export interface GatewayCustomerBinding {
   boundAt: string;
   /** 绑定版本（换绑递增；同客户重复绑定不递增）。 */
   revision: number;
+  /** wparse 事件号的实例段（`WP_INS_ID`）；旧后端不返回 → null。 */
+  wpInsId: number | null;
+  /** 实例号显式释放的时刻 / 操作者；两者都为 null = 仍占用。 */
+  wpInsIdReleasedAt: string | null;
+  wpInsIdReleasedBy: string | null;
   /** 网关已上报生效的版本；null = 未生效。 */
   appliedRevision: number | null;
   appliedAt: string | null;
@@ -545,6 +555,13 @@ export interface RotateGatewayLinkTokenCommand {
 export interface BindGatewayCustomerCommand {
   gatewayId: string;
   customerId: string;
+  /** wparse 事件号的实例段（`WP_INS_ID`，100..=1123）。 */
+  wpInsId: number;
+  requestedBy: string;
+}
+
+export interface ReleaseGatewayWpInsIdCommand {
+  gatewayId: string;
   requestedBy: string;
 }
 
@@ -953,6 +970,13 @@ function normalizeGatewayInstance(payload: any): GatewayInstance {
     bindingRevision: optionalNumber(
       pick(payload, "binding_revision", "bindingRevision"),
     ),
+    wpInsId: optionalNumber(pick(payload, "wp_ins_id", "wpInsId")),
+    wpInsIdReleasedAt: optionalString(
+      pick(payload, "wp_ins_id_released_at", "wpInsIdReleasedAt"),
+    ),
+    wpInsIdReleasedBy: optionalString(
+      pick(payload, "wp_ins_id_released_by", "wpInsIdReleasedBy"),
+    ),
     bindingAppliedRevision: optionalNumber(
       pick(payload, "applied_revision", "appliedRevision"),
     ),
@@ -984,6 +1008,13 @@ function normalizeGatewayCustomerBinding(payload: any): GatewayCustomerBinding {
       "binding.boundAt",
     ),
     revision: optionalNumber(pick(binding, "revision")) ?? 0,
+    wpInsId: optionalNumber(pick(binding, "wp_ins_id", "wpInsId")),
+    wpInsIdReleasedAt: optionalString(
+      pick(binding, "wp_ins_id_released_at", "wpInsIdReleasedAt"),
+    ),
+    wpInsIdReleasedBy: optionalString(
+      pick(binding, "wp_ins_id_released_by", "wpInsIdReleasedBy"),
+    ),
     appliedRevision: optionalNumber(
       pick(binding, "applied_revision", "appliedRevision"),
     ),
@@ -2227,9 +2258,24 @@ export async function bindGatewayCustomer(
     body: JSON.stringify({
       gateway_id: command.gatewayId,
       customer_id: command.customerId,
+      wp_ins_id: command.wpInsId,
       requested_by: command.requestedBy,
     }),
   });
+  return normalizeGatewayCustomerBinding(raw);
+}
+
+export async function releaseGatewayWpInsId(
+  command: ReleaseGatewayWpInsIdCommand,
+): Promise<GatewayCustomerBinding> {
+  // 写操作不回落示例数据：非归档 / 无绑定 / 存储失败必须报错。
+  const raw = await requestJson<any>(
+    `/api/v1/admin/gateways/${encodeURIComponent(command.gatewayId)}/wp-ins-id:release`,
+    {
+      method: "POST",
+      body: JSON.stringify({ requested_by: command.requestedBy }),
+    },
+  );
   return normalizeGatewayCustomerBinding(raw);
 }
 
