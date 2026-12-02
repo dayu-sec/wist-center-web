@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import type { LifecycleEvent } from "../api";
 import {
@@ -10,6 +10,7 @@ import {
   useGatewayStatus,
   useGatewayUptimes,
   useReportGatewayAgents,
+  useSetGatewayQuarantined,
 } from "../hooks";
 import {
   Badge,
@@ -32,6 +33,8 @@ import { GatewayHistoryChart } from "./GatewayHistoryChart";
 import { GatewayManualUpgradePanel } from "./GatewayManualUpgradePanel";
 import { GatewayOpsPanel } from "./GatewayOpsPanel";
 import { GatewayOnlineStatusBadge } from "./GatewayOnlineStatusBadge";
+import { effectivenessOf, type Effectiveness } from "./gatewayValidity";
+import { reachabilityOf } from "./gatewayReachability";
 import { GatewayVersionText } from "./GatewayVersionText";
 import styles from "./GatewayDetailPage.module.css";
 
@@ -54,6 +57,7 @@ export function GatewayDetailPage() {
   const { data: agentHistoriesData } = useAgentHistories(gatewayId, agentIds);
   const { data: uptimesData } = useGatewayUptimes([gatewayId]);
   const { data: lifecycleData } = useGatewayLifecycle(gatewayId);
+  const quarantine = useSetGatewayQuarantined();
   const lifecycle = lifecycleData?.data ?? [];
   // 绑定事实在**实例视图**里（状态接口不带绑定字段）。
   // `includeArchived=true`：已归档网关也可能要在这里看当前绑定 / 释放实例号，
@@ -74,6 +78,21 @@ export function GatewayDetailPage() {
   const chain = lifecycleChain(lifecycle);
   const currentState =
     lifecycle.length > 0 ? lifecycle[lifecycle.length - 1].toState : null;
+  // 隔离在实例视图里（状态接口不带它）；旧后端没有这个字段时视为未隔离。
+  const quarantined = Boolean(instance?.quarantinedAt);
+  // 「有效」= 可达 × 健康（文档 §3.6）：可达性优先用实例视图的三值，老后端退回状态视图。
+  const effectiveness = effectivenessOf(
+    reachabilityOf(instance ?? {}, gateway ?? undefined),
+    gateway?.health,
+  );
+  // 隔离前先填原因（可空）：这一步让人少一次「先点了再想为什么」。
+  const [quarantineDrafting, setQuarantineDrafting] = useState(false);
+  const [quarantineReason, setQuarantineReason] = useState("");
+  // 换网关时把「正在填原因」收起来，避免把 A 的草稿带成 B 的隔离原因。
+  useEffect(() => {
+    setQuarantineDrafting(false);
+    setQuarantineReason("");
+  }, [gatewayId]);
   const base = `/gateways/${encodeURIComponent(gatewayId)}`;
 
   return (
@@ -117,8 +136,82 @@ export function GatewayDetailPage() {
                     {lifecycleLabel(currentState)}
                   </Badge>
                 ) : null}
+                {quarantined ? <Badge tone="amber">已隔离</Badge> : null}
+                <EffectivenessBadge value={effectiveness} />
+                <button
+                  type="button"
+                  className={styles.quarantineButton}
+                  disabled={quarantine.isPending}
+                  onClick={() => {
+                    if (quarantined) {
+                      quarantine.mutate({
+                        gatewayId: gateway.gatewayId,
+                        quarantined: false,
+                      });
+                      return;
+                    }
+                    setQuarantineDrafting((value) => !value);
+                  }}
+                  title={
+                    quarantined
+                      ? "解除隔离：之后它又能被选成下发目标"
+                      : "隔离这台网关：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）"
+                  }
+                >
+                  {quarantined
+                    ? "解除隔离"
+                    : quarantineDrafting
+                      ? "取消隔离"
+                      : "隔离"}
+                </button>
               </div>
               <div className={styles.instanceId}>{gateway.instanceId}</div>
+              {quarantineDrafting && !quarantined ? (
+                <div className={styles.quarantineForm}>
+                  <input
+                    className={styles.quarantineInput}
+                    value={quarantineReason}
+                    maxLength={200}
+                    placeholder="隔离原因（可选：为什么 / 谁来接手）"
+                    onChange={(event) =>
+                      setQuarantineReason(event.target.value)
+                    }
+                  />
+                  <button
+                    type="button"
+                    className={styles.quarantineConfirm}
+                    disabled={quarantine.isPending}
+                    onClick={() => {
+                      quarantine.mutate({
+                        gatewayId: gateway.gatewayId,
+                        quarantined: true,
+                        reason: quarantineReason,
+                      });
+                      setQuarantineDrafting(false);
+                      setQuarantineReason("");
+                    }}
+                  >
+                    确认隔离
+                  </button>
+                </div>
+              ) : null}
+              {quarantined ? (
+                <p className={styles.quarantineHint}>
+                  隔离中
+                  {instance?.quarantinedAt
+                    ? ` · ${formatRelativeTime(instance.quarantinedAt)}`
+                    : ""}
+                  ：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）。
+                  {instance?.quarantineReason
+                    ? `原因：${instance.quarantineReason}`
+                    : null}
+                </p>
+              ) : null}
+              {quarantine.error ? (
+                <p className={styles.quarantineError}>
+                  隔离变更失败：{String(quarantine.error)}
+                </p>
+              ) : null}
             </div>
             {/* 14 项按语义分三组：连接 / 规模与版本 / 资源。原来铺成一张 5 列大表，
                 行与行之间没有关系、也看不出哪几项是最该看的（现场反馈「不太美观」）。
@@ -445,6 +538,37 @@ function lifecycleChain(events: LifecycleEvent[]): ChainStep[] {
     (step, index) =>
       index === steps.length - 1 || step.state !== steps[index + 1].state,
   );
+}
+
+/**
+ * 「有效」= 可达 × 健康（文档 `docs/design/gateway-instance-states.md` §3.6）。
+ *
+ * 在线才谈「当前」；离线只报「上次」。两个反例：离线三天的 `healthy` 不是「现在有效」；
+ * `unknown` 也不是「异常」——它是「还没数据」，处置方向相反。
+ */
+function EffectivenessBadge({ value }: { value: Effectiveness }) {
+  if (value.kind === "unknown") {
+    return (
+      <Badge tone="gray">
+        {value.reason === "never_reported" ? "未上报" : "有效性未知"}
+      </Badge>
+    );
+  }
+  const stale = value.kind === "stale";
+  if (value.health === "healthy") {
+    return (
+      <Badge tone={stale ? "gray" : "green"}>
+        {stale ? "上次健康" : "有效"}
+      </Badge>
+    );
+  }
+  if (value.health === "degraded") {
+    return <Badge tone="amber">{stale ? "上次降级" : "降级"}</Badge>;
+  }
+  if (value.health === "unhealthy") {
+    return <Badge tone="red">{stale ? "上次异常" : "异常"}</Badge>;
+  }
+  return <Badge tone="gray">{stale ? "上次健康未知" : "健康未知"}</Badge>;
 }
 
 /** 一项「标签 + 值」；`primary` 用于最该被一眼看到的两个指标（在线率、Agent 在线数）。 */

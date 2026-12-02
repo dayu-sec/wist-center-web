@@ -1,60 +1,143 @@
-/* 接口可用性页：两个 Tab（探活 / 接口定义）+ 探活表 + 接口卡片。 */
+/* 接口可用性页：内容块对齐页头 + 分段页签 + KPI 磁贴 + 探活表 / 接口卡片。 */
 
-.tabs {
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: calc(100% - 48px);
+  max-width: calc(var(--content-max) - 48px);
+  margin: 0 auto;
+}
+
+/* 页签条：左侧分段控件，右侧复查节奏与刷新，填满横向留白。 */
+.tabBar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
 }
 
 .tab {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  align-items: flex-start;
-  padding: 9px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
   color: var(--text-3);
   font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .tab:hover {
-  border-color: var(--accent);
-}
-
-.tabActive {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
   color: var(--text);
 }
 
-.tabLabel {
-  font-size: 13px;
-  font-weight: 700;
+.tabActive {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--text);
 }
 
 .tabHint {
-  color: var(--text-4);
-  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
-.summaryRow {
+.tabActive .tabHint {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text);
+}
+
+.tabMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-4);
+  font-size: 11.5px;
+}
+
+/* 状态行：一键一值，比原来一串同权重 inline 文本好扫。 */
+.statusBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 12px;
-  color: var(--text-3);
-  font-size: 12px;
+  gap: 8px;
 }
 
-.summaryItem {
+.chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+
+/* 未配置时的空态：标题 + 原因 + 两步处置，而不是一整段灰字。 */
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.emptyBody {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.steps {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.steps li::marker {
+  color: var(--text-4);
 }
 
 .linkButton {
@@ -66,14 +149,6 @@
   font-size: 12px;
   cursor: pointer;
   text-decoration: underline;
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
 }
 
 .button {
@@ -130,15 +205,17 @@
   color: var(--text-4);
 }
 
-.tokenOn {
-  color: var(--ok);
-  font-weight: 400;
-}
-
 .configLine {
-  padding-bottom: 8px;
   color: var(--text-4);
   font-size: 11.5px;
+}
+
+.metaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 8px;
 }
 
 .dot {
@@ -284,4 +361,17 @@
   color: var(--text-4);
   font-size: 11.5px;
   line-height: 1.6;
+}
+
+@media (max-width: 860px) {
+  .content {
+    width: calc(100% - 32px);
+    max-width: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
 }

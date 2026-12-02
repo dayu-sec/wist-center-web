@@ -5,6 +5,7 @@ import {
   useGatewayInstances,
   useGatewayStatusView,
   useSetGatewayArchived,
+  useSetGatewayQuarantined,
 } from "../hooks";
 import {
   Badge,
@@ -16,7 +17,8 @@ import {
   LoadingDots,
 } from "./ui";
 import { ExampleDataTag } from "./GatewayStatusOverviewMetrics";
-import { GatewayOnlineStatusBadge } from "./GatewayOnlineStatusBadge";
+import { GatewayReachabilityBadge } from "./GatewayReachabilityBadge";
+import { reachabilityOf } from "./gatewayReachability";
 import styles from "./GatewayInstanceList.module.css";
 
 /**
@@ -35,11 +37,6 @@ interface InstanceRow {
 }
 
 /** 实时状态徽标：在线 / 离线 / 无上报。 */
-function RuntimeBadge({ value }: { value: GatewayStatusView | null }) {
-  if (value === null) return <Badge tone="gray">无上报</Badge>;
-  return <GatewayOnlineStatusBadge value={value.status} />;
-}
-
 /** 归档失败的一句话原因（在线网关中心会拒，说清「怎么办」比说「失败了」有用）。 */
 function archiveErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
@@ -56,23 +53,26 @@ function archiveErrorMessage(error: unknown): string {
 function InstanceGroup({
   id,
   title,
-  description,
   rows,
   emptyText,
   archivePending,
+  quarantinePending,
   archivable = false,
   onArchive,
+  onQuarantine,
 }: {
   id: string;
   title: string;
-  description: string;
   rows: InstanceRow[];
   emptyText: string;
   archivePending: boolean;
-  /** 这一组是否给「归档」入口（只有「已运行实例」给：待接入还没跑起来，先别收）。 */
+  quarantinePending: boolean;
+  /** 这一组是否给「归档」入口（只有「已接入实例」给：待接入还没跑起来，先别收）。 */
   archivable?: boolean;
   /** 归档 / 取消归档（方向由该行是否已归档决定）。 */
   onArchive?: (row: InstanceRow) => void;
+  /** 隔离 / 解除隔离（任何状态的网关都能被隔离：闸门与接入进度正交）。 */
+  onQuarantine?: (row: InstanceRow) => void;
 }) {
   return (
     <section className={styles.group} aria-labelledby={id}>
@@ -81,7 +81,6 @@ function InstanceGroup({
           <h3 id={id} className={styles.groupTitle}>
             {title}
           </h3>
-          <p className={styles.groupDescription}>{description}</p>
         </div>
         <span className={styles.groupCount}>{rows.length}</span>
       </header>
@@ -91,21 +90,23 @@ function InstanceGroup({
         <div className={styles.list}>
           {rows.map((row) => {
             const { instance, runtime } = row;
-            const running = instance.lifecycleState === "Running";
+            const running = instance.lifecycleState === "Linked";
             const archived = Boolean(instance.archivedAt);
-            // 已运行但没在上报（离线 / 从未上报）时，把最后上报时间摆出来便于定位。
+            // 可达性三值：优先服务端 `reachability`（能区分「从未上报」与「掉线」）。
+            const reachability = reachabilityOf(instance, runtime);
+            // 最后上报时刻：原始证据优先，老中心退回状态视图。
+            const lastSeenAt =
+              instance.lastSeenAt ?? runtime?.lastSeenAt ?? null;
+            // 已接入但没在上报（离线 / 从未上报）时，把最后上报时间摆出来便于定位。
             const lostContact =
               running &&
               !archived &&
-              runtime !== undefined &&
-              (runtime === null || runtime.status !== "online");
-            // 归档只对**离线**的已运行实例开放：在线的不该被藏起来（中心同样会拒）。
-            // 实时状态拿不到（示例数据）时不给这个入口 —— 宁可少一个按钮，也不给一个必然 409 的。
-            const offline =
-              runtime !== undefined &&
-              (runtime === null || runtime.status !== "online");
-            const canArchive =
-              archivable && running && offline && !archived;
+              (reachability === "offline" || reachability === "never_reported");
+            // 归档只对**离线**的已接入实例开放：在线的不该被藏起来（中心同样会拒）。
+            // 可达性判不了（示例数据）时不给这个入口 —— 宁可少一个按钮，也不给一个必然 409 的。
+            const offline = reachability === "offline";
+            const canArchive = archivable && running && offline && !archived;
+            const quarantined = Boolean(instance.quarantinedAt);
             return (
               <div key={instance.gatewayId} className={styles.itemWrap}>
                 <Link
@@ -117,13 +118,8 @@ function InstanceGroup({
                   className={styles.item}
                   data-state={instance.lifecycleState}
                   data-archived={archived ? "true" : undefined}
-                  data-runtime={
-                    running
-                      ? runtime === undefined
-                        ? "unknown"
-                        : (runtime?.status ?? "never")
-                      : "n/a"
-                  }
+                  data-quarantined={quarantined ? "true" : undefined}
+                  data-runtime={running ? reachability : "n/a"}
                 >
                   <div className={styles.itemMain}>
                     <div className={styles.gatewayId}>{instance.gatewayId}</div>
@@ -144,9 +140,9 @@ function InstanceGroup({
                     ) : null}
                     {lostContact ? (
                       <div className={styles.lastSeen}>
-                        {runtime
-                          ? `最后上报 ${formatRelativeTime(runtime.lastSeenAt)}`
-                          : "网关尚未上报过状态"}
+                        {reachability === "never_reported" || !lastSeenAt
+                          ? "网关尚未上报过状态"
+                          : `最后上报 ${formatRelativeTime(lastSeenAt)}`}
                       </div>
                     ) : null}
                     {archived ? (
@@ -157,15 +153,24 @@ function InstanceGroup({
                           : ""}
                       </div>
                     ) : null}
+                    {quarantined ? (
+                      <div className={styles.quarantineHint}>
+                        已隔离
+                        {instance.quarantineReason
+                          ? ` · ${instance.quarantineReason}`
+                          : ""}
+                      </div>
+                    ) : null}
                   </div>
                   <div className={styles.itemAside}>
+                    {quarantined ? <Badge tone="amber">已隔离</Badge> : null}
                     {instance.bindingStatus === "drift" && !archived ? (
                       <Badge tone="red">身份漂移</Badge>
                     ) : null}
                     {archived ? (
                       <Badge tone="gray">已归档</Badge>
-                    ) : running && runtime !== undefined ? (
-                      <RuntimeBadge value={runtime} />
+                    ) : running && reachability !== "unknown" ? (
+                      <GatewayReachabilityBadge value={reachability} />
                     ) : (
                       <Badge tone={lifecycleTone(instance.lifecycleState)}>
                         {lifecycleLabel(instance.lifecycleState)}
@@ -176,21 +181,36 @@ function InstanceGroup({
                     </span>
                   </div>
                 </Link>
-                {archivable && (canArchive || archived) ? (
+                <div className={styles.itemActions}>
+                  {archivable && (canArchive || archived) ? (
+                    <button
+                      type="button"
+                      className={styles.archiveButton}
+                      disabled={archivePending}
+                      onClick={() => onArchive?.(row)}
+                      title={
+                        archived
+                          ? "取消归档：让它回到默认视图"
+                          : "归档这台离线的网关：默认视图不再显示它（状态与历史保留，可随时恢复）"
+                      }
+                    >
+                      {archived ? "取消归档" : "归档"}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className={styles.archiveButton}
-                    disabled={archivePending}
-                    onClick={() => onArchive?.(row)}
+                    disabled={quarantinePending}
+                    onClick={() => onQuarantine?.(row)}
                     title={
-                      archived
-                        ? "取消归档：让它回到默认视图"
-                        : "归档这台离线的网关：默认视图不再显示它（状态与历史保留，可随时恢复）"
+                      quarantined
+                        ? "解除隔离：之后它又能被选成下发目标"
+                        : "隔离这台网关：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）"
                     }
                   >
-                    {archived ? "取消归档" : "归档"}
+                    {quarantined ? "解除隔离" : "隔离"}
                   </button>
-                ) : null}
+                </div>
               </div>
             );
           })}
@@ -207,6 +227,7 @@ export function GatewayInstanceList() {
   const { data, error, isLoading } = useGatewayInstances(showArchived);
   const { data: statusView } = useGatewayStatusView(showArchived);
   const archive = useSetGatewayArchived();
+  const quarantine = useSetGatewayQuarantined();
   const instances = data?.data ?? [];
 
   // 只有 real 的 status 视图才可信：示例状态一律不当作在线/离线，否则又会显示假状态。
@@ -226,13 +247,17 @@ export function GatewayInstanceList() {
     runtime: runtimeOf(instance),
   });
   const onboardingRows = instances
-    .filter((instance) => instance.lifecycleState !== "Running")
+    .filter((instance) => instance.lifecycleState !== "Linked")
     .map(toRow);
   const runningRows = instances
-    .filter((instance) => instance.lifecycleState === "Running")
+    .filter((instance) => instance.lifecycleState === "Linked")
     .map(toRow);
   const archivedCount = instances.filter((instance) =>
     Boolean(instance.archivedAt),
+  ).length;
+  // 隔离的不隐藏（它与归档正交）：单独给一个计数，不埋进卡片里。
+  const quarantinedCount = instances.filter((instance) =>
+    Boolean(instance.quarantinedAt),
   ).length;
   // 已接入却在掉线（或从未上报）的数量：实时状态不可信时不统计，避免误导；**已归档的不算** ——
   // 那些是被有意收起来的，另有「已归档」计数。
@@ -249,25 +274,31 @@ export function GatewayInstanceList() {
       <div className={styles.header}>
         <div>
           <h2 className={styles.title}>实例总览</h2>
-          <div className={styles.subtitle}>
-            按接入阶段分区展示，快速定位待部署实例和已运行网关。
-          </div>
         </div>
         <div className={styles.summary} role="group" aria-label="实例数量统计">
           <span className={styles.summaryItem}>
             <strong>{onboardingRows.length}</strong> 待接入
           </span>
           <span className={styles.summaryItem}>
-            <strong>{runningRows.length}</strong> 已运行
+            <strong>{runningRows.length}</strong> 已接入
           </span>
           {offlineCount > 0 ? (
-            <span className={`${styles.summaryItem} ${styles.summaryItemAlert}`}>
+            <span
+              className={`${styles.summaryItem} ${styles.summaryItemAlert}`}
+            >
               <strong>{offlineCount}</strong> 离线
             </span>
           ) : null}
           {archivedCount > 0 ? (
             <span className={styles.summaryItem}>
               <strong>{archivedCount}</strong> 已归档
+            </span>
+          ) : null}
+          {quarantinedCount > 0 ? (
+            <span
+              className={`${styles.summaryItem} ${styles.summaryItemAlert}`}
+            >
+              <strong>{quarantinedCount}</strong> 已隔离
             </span>
           ) : null}
           <label className={styles.archivedToggle}>
@@ -289,6 +320,12 @@ export function GatewayInstanceList() {
         </div>
       ) : null}
 
+      {quarantine.error ? (
+        <div className={styles.feedback}>
+          <ErrorBanner>隔离变更失败：{String(quarantine.error)}</ErrorBanner>
+        </div>
+      ) : null}
+
       {isLoading && instances.length === 0 ? (
         <div className={styles.feedback}>
           <LoadingDots />
@@ -305,18 +342,30 @@ export function GatewayInstanceList() {
           <InstanceGroup
             id="gateway-onboarding-title"
             title="待接入实例"
-            description="尚未完成首次上线，需要继续部署并在 Gateway 管理台完成初始化。"
             rows={onboardingRows}
             emptyText="当前没有待接入实例。"
             archivePending={archive.isPending}
+            quarantinePending={quarantine.isPending}
+            onQuarantine={({ instance }) =>
+              quarantine.mutate({
+                gatewayId: instance.gatewayId,
+                quarantined: !instance.quarantinedAt,
+              })
+            }
           />
           <InstanceGroup
             id="gateway-running-title"
-            title="已运行实例"
-            description="已完成接入；徽标是网关实时上报的在线状态，离线时点进去看运行详情排查，确认不再用了可以归档。"
+            title="已接入实例"
             rows={runningRows}
-            emptyText="当前没有已运行实例。"
+            emptyText="当前没有已接入实例。"
             archivePending={archive.isPending}
+            quarantinePending={quarantine.isPending}
+            onQuarantine={({ instance }) =>
+              quarantine.mutate({
+                gatewayId: instance.gatewayId,
+                quarantined: !instance.quarantinedAt,
+              })
+            }
             onArchive={({ instance }) =>
               archive.mutate({
                 gatewayId: instance.gatewayId,

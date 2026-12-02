@@ -1,5 +1,9 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { useCreateUpgradePlan, useGatewayStatusView, useReleasesForComponents } from "../hooks";
+import {
+  useCreateUpgradePlan,
+  useGatewayStatusView,
+  useReleasesForComponents,
+} from "../hooks";
 import {
   ErrorBanner,
   PrimaryButton,
@@ -7,8 +11,13 @@ import {
   SectionCard,
   formatDateTime,
 } from "./ui";
-import { availablePhaseCounts, phaseScaleLabel, planPhases } from "@dayu-sec/wist-web-core/release";
+import {
+  availablePhaseCounts,
+  phaseScaleLabel,
+  planPhases,
+} from "@dayu-sec/wist-web-core/release";
 import { GatewayTargetBlock } from "./GatewayTargetBlock";
+import { useDispatchableFleet } from "./useDispatchableFleet";
 import { useGatewayTargets } from "./useGatewayTargets";
 import styles from "./PlanForm.module.css";
 
@@ -59,6 +68,8 @@ export function PackagePushPanel({
   const mutation = useCreateUpgradePlan();
   const { data: statusData } = useGatewayStatusView();
   const gateways = statusData?.data ?? [];
+  // 隔离的网关不进候选（中心会在建计划时 409）。
+  const fleetSources = useDispatchableFleet(gateways);
   const releases = useReleasesForComponents([component]);
   const versions = releases.versions[component] ?? [];
 
@@ -76,11 +87,14 @@ export function PackagePushPanel({
   const exampleData = exampleFleet || exampleVersions;
 
   // 下发目标：默认全选在线，可逐台取消 / 加回（选中范围就是灰度切分的范围）。
-  const fleet = useGatewayTargets(gateways, exampleFleet);
+  const fleet = useGatewayTargets(fleetSources.gateways, exampleFleet);
   const selected = fleet.selected;
 
   // 阶段数按目标台数收窄（每段至少 1 台）；小目标就不再多轮。
-  const phaseCounts = useMemo(() => availablePhaseCounts(selected.length), [selected.length]);
+  const phaseCounts = useMemo(
+    () => availablePhaseCounts(selected.length),
+    [selected.length],
+  );
   const effectivePhaseCount = phaseCounts.includes(phaseCount)
     ? phaseCount
     : (phaseCounts[phaseCounts.length - 1] ?? phaseCount);
@@ -127,7 +141,9 @@ export function PackagePushPanel({
         <div className={styles.block}>
           <div className={styles.blockHeader}>
             <span className={styles.blockTitle}>{versionLabel}</span>
-            <span className={styles.sectionNote}>从「安装包管理」里已托管的版本中选</span>
+            <span className={styles.sectionNote}>
+              从「安装包管理」里已托管的版本中选
+            </span>
           </div>
           <select
             className={styles.input}
@@ -135,7 +151,9 @@ export function PackagePushPanel({
             onChange={(e) => setVersion(e.target.value)}
           >
             <option value="">
-              {versions.length === 0 ? "该组件暂无已托管版本" : "请选择已托管版本"}
+              {versions.length === 0
+                ? "该组件暂无已托管版本"
+                : "请选择已托管版本"}
             </option>
             {versions.map((item) => (
               <option key={item} value={item}>
@@ -146,10 +164,11 @@ export function PackagePushPanel({
         </div>
 
         <GatewayTargetBlock
-          gateways={gateways}
+          gateways={fleetSources.gateways}
           targetIds={selected}
           fleetSize={fleet.fleetSize}
           offlineCount={fleet.offlineCount}
+          quarantinedCount={fleetSources.quarantinedCount}
           exampleFleet={exampleFleet}
           exampleVersions={exampleVersions}
           onToggle={fleet.toggle}
@@ -161,7 +180,9 @@ export function PackagePushPanel({
           <div className={styles.block}>
             <div className={styles.blockHeader}>
               <span className={styles.blockTitle}>生效方式</span>
-              <span className={styles.sectionNote}>录入 ≠ 生效；激活后网关才按新目录派活</span>
+              <span className={styles.sectionNote}>
+                录入 ≠ 生效；激活后网关才按新目录派活
+              </span>
             </div>
             <label className={styles.checkboxRow}>
               <input
@@ -183,7 +204,11 @@ export function PackagePushPanel({
           </div>
 
           {phaseCounts.length > 0 ? (
-            <div className={styles.countTabs} role="group" aria-label="灰度阶段数">
+            <div
+              className={styles.countTabs}
+              role="group"
+              aria-label="灰度阶段数"
+            >
               {phaseCounts.map((count) => (
                 <button
                   key={count}
@@ -204,8 +229,9 @@ export function PackagePushPanel({
 
           <span className={styles.formNote}>
             目标 {selected.length} 台，最多分{" "}
-            {phaseCounts.length > 0 ? phaseCounts[phaseCounts.length - 1] : 0} 批 —— 每段至少 1 台，
-            按排序后的 gateway_id 依次切片、互不重叠（一个网关只发一次）。推进一律人工确认。
+            {phaseCounts.length > 0 ? phaseCounts[phaseCounts.length - 1] : 0}{" "}
+            批 —— 每段至少 1 台， 按排序后的 gateway_id
+            依次切片、互不重叠（一个网关只发一次）。推进一律人工确认。
           </span>
 
           {phasePlan.error ? (
@@ -232,7 +258,9 @@ export function PackagePushPanel({
                   </div>
                   <div className={styles.phaseBody}>
                     <div className={styles.phaseTop}>
-                      <span className={styles.phaseIndex}>第 {phase.index} 批</span>
+                      <span className={styles.phaseIndex}>
+                        第 {phase.index} 批
+                      </span>
                       <span
                         className={`${styles.phaseScale} ${
                           phase.isCanary
@@ -242,9 +270,13 @@ export function PackagePushPanel({
                               : ""
                         }`}
                       >
-                        {phase.isFinal ? "全量（剩余）" : phaseScaleLabel(phase)}
+                        {phase.isFinal
+                          ? "全量（剩余）"
+                          : phaseScaleLabel(phase)}
                       </span>
-                      <span className={styles.phaseMeta}>新增 {phase.targetIds.length} 个</span>
+                      <span className={styles.phaseMeta}>
+                        新增 {phase.targetIds.length} 个
+                      </span>
                     </div>
                     <div className={styles.phaseGateways}>
                       {phase.targetIds.map((id) => (

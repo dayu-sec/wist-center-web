@@ -16,6 +16,7 @@ export function GatewayTargetBlock({
   targetIds,
   fleetSize,
   offlineCount,
+  quarantinedCount = 0,
   exampleFleet,
   exampleVersions,
   onToggle,
@@ -27,6 +28,8 @@ export function GatewayTargetBlock({
   targetIds: readonly string[];
   fleetSize: number;
   offlineCount: number;
+  /** 已隔离、因此**没进候选**的台数（它们不在 `gateways` 里）。 */
+  quarantinedCount?: number;
   /** 机队来自内置示例数据（接口不可达 / 未鉴权）。 */
   exampleFleet: boolean;
   /** 版本列表来自内置示例数据。 */
@@ -69,22 +72,30 @@ export function GatewayTargetBlock({
         </span>
       </div>
 
+      {quarantinedCount > 0 ? (
+        <div className={styles.formNote}>
+          已隔离的 {quarantinedCount}{" "}
+          台不在此候选内：中心不会向隔离中的网关下发任何计划 /
+          命令。要发布到它，先到「网关管理」解除隔离。
+        </div>
+      ) : null}
+
       {exampleData ? (
         <div className={styles.exampleBanner} role="alert">
           <strong>当前是内置示例数据，不是你的真实机队 / 版本</strong>
           {exampleFleet ? "（网关列表）" : ""}
           {exampleVersions ? "（已发布版本）" : ""}
-          ：后端管理接口未就绪或未鉴权（左侧填 Admin Token；中心不可达也会这样）。示例里的
-          gateway_id 与版本号在中心并不存在，建出来的计划要么被拒、要么永远解析不出制品 ——
+          ：后端管理接口未就绪或未鉴权（左侧填 Admin
+          Token；中心不可达也会这样）。示例里的 gateway_id
+          与版本号在中心并不存在，建出来的计划要么被拒、要么永远解析不出制品 ——
           所以这里先禁掉了提交。
         </div>
       ) : (
         <span className={styles.formNote}>
           默认全选在线（已接入并上报过、未归档的网关；未接入的实例不在此列）
-          {offlineCount > 0
-            ? `，其中 ${offlineCount} 台明确离线默认不选`
-            : ""}
-          。点卡片可逐台取消 / 加回 —— **选中的这几台就是本次任务的范围**，灰度阶段只在其中切分。
+          {offlineCount > 0 ? `，其中 ${offlineCount} 台明确离线默认不选` : ""}
+          。点卡片可逐台取消 / 加回 ——
+          **选中的这几台就是本次任务的范围**，灰度阶段只在其中切分。
         </span>
       )}
 
@@ -130,10 +141,10 @@ export function GatewayTargetBlock({
 
       {offlineSelected.length > 0 && !exampleData ? (
         <span className={styles.formWarn}>
-          已选中的离线网关：{offlineSelected
-            .map((gateway) => gateway.gatewayId)
-            .join("、")}
-          —— 它们拉不到计划，排进金丝雀 / 批次会把该段卡住（阶段永远不了结）。确认已恢复再推进。
+          已选中的离线网关：
+          {offlineSelected.map((gateway) => gateway.gatewayId).join("、")}
+          —— 它们拉不到计划，排进金丝雀 /
+          批次会把该段卡住（阶段永远不了结）。确认已恢复再推进。
         </span>
       ) : null}
     </div>

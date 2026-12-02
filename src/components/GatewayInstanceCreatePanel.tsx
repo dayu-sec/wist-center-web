@@ -38,9 +38,6 @@ export function GatewayInstanceCreatePanel() {
       <header className={styles.header}>
         <div className={styles.headerText}>
           <h2 className={styles.title}>新增网关实例</h2>
-          <p className={styles.subtitle}>
-            创建待接入实例；接入凭据在「连接 Gateway」页单独生成（一次性、短命）。
-          </p>
         </div>
         <button
           type="button"

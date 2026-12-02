@@ -10,12 +10,20 @@ export function GatewayStatusList({
   histories,
   historyLoading,
   loading,
+  quarantinedIds,
 }: {
   items?: GatewayStatusView[];
   uptimes?: Record<string, number | null>;
   histories?: Record<string, ExampleResult<GatewayHistory>>;
   historyLoading?: boolean;
   loading?: boolean;
+  /**
+   * 已隔离的网关（由实例视图 join 而来）。
+   *
+   * 状态视图用的是外部 crate 的 `GatewayRuntimeStatus`，不带隔离字段；但态势页需要让人
+   * 一眼看出「这台现在不会被下发」，所以在页面层多拉一份实例列表做交集。
+   */
+  quarantinedIds?: ReadonlySet<string>;
 }) {
   if (loading && (!items || items.length === 0)) {
     return (
@@ -36,6 +44,10 @@ export function GatewayStatusList({
     );
   }
 
+  const quarantinedCount = items.filter((gateway) =>
+    quarantinedIds?.has(gateway.gatewayId),
+  ).length;
+
   return (
     <section
       className={styles.section}
@@ -50,7 +62,14 @@ export function GatewayStatusList({
             选择网关查看实例与 Agent 的详细运行信息
           </p>
         </div>
-        <span className={styles.count}>{items.length} 个网关</span>
+        <div className={styles.headerMeta}>
+          {quarantinedCount > 0 ? (
+            <span className={styles.quarantineCount}>
+              {quarantinedCount} 台已隔离
+            </span>
+          ) : null}
+          <span className={styles.count}>{items.length} 个网关</span>
+        </div>
       </div>
       <div className={styles.grid}>
         {items.map((gateway) => (
@@ -61,6 +80,7 @@ export function GatewayStatusList({
             history={histories?.[gateway.gatewayId]?.data}
             historySource={histories?.[gateway.gatewayId]?.source}
             historyLoading={historyLoading}
+            quarantined={quarantinedIds?.has(gateway.gatewayId) ?? false}
           />
         ))}
       </div>

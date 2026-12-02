@@ -52,6 +52,7 @@ import {
   retryUpgradePlan,
   rotateGatewayLinkToken,
   setGatewayArchived,
+  setGatewayQuarantined,
   setPlanArchived,
   setReleaseStatus,
   type AdminJobQuery,
@@ -497,6 +498,33 @@ export function useSetGatewayArchived() {
   });
 }
 
+/**
+ * 隔离 / 解除隔离一台网关。
+ *
+ * 隔离不改可见集合（不是归档），但会改变「能不能被选成下发目标」——所以同样把实例与态势
+ * 两类视图都刷一遍：发布计划页的候选机队就是从这两份数据里算的。
+ */
+export function useSetGatewayQuarantined() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (command: {
+      gatewayId: string;
+      quarantined: boolean;
+      reason?: string;
+    }) =>
+      setGatewayQuarantined(
+        command.gatewayId,
+        command.quarantined,
+        command.reason,
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["gateway-instances"] });
+      void queryClient.invalidateQueries({ queryKey: ["gateway-status-view"] });
+      void queryClient.invalidateQueries({ queryKey: ["gateway-list"] });
+    },
+  });
+}
+
 export function useGatewayUptimes(gatewayIds: string[]) {
   useAuthVersion();
   const hasAdminToken = Boolean(getAdminApiToken());
@@ -686,9 +714,7 @@ export function useJobs(query: AdminJobQuery = {}) {
     refetchInterval: (result) => {
       if (result.state.status === "error") return 5000;
       const jobs = result.state.data ?? [];
-      return jobs.some((job) => !isAdminJobTerminal(job.state))
-        ? 2000
-        : false;
+      return jobs.some((job) => !isAdminJobTerminal(job.state)) ? 2000 : false;
     },
     enabled,
   });
@@ -982,7 +1008,8 @@ const INVESTIGATION_DISPATCH_GRACE_MS = 10 * 60_000;
 
 export function useAgentInvestigations(gatewayId: string, agentId: string) {
   useAuthVersion();
-  const enabled = Boolean(getAdminApiToken()) && Boolean(gatewayId) && Boolean(agentId);
+  const enabled =
+    Boolean(getAdminApiToken()) && Boolean(gatewayId) && Boolean(agentId);
   return useQuery({
     queryKey: ["agent-investigations", gatewayId, agentId],
     queryFn: () => fetchAgentInvestigations(gatewayId, agentId),
@@ -993,7 +1020,8 @@ export function useAgentInvestigations(gatewayId: string, agentId: string) {
       // 终态是闭集：`expired` / `superseded` 已经是「结束」了，不能当成还在跑。
       const pending = tasks.some(
         (task) =>
-          (task.state === "queued" || task.state === "claimed") ||
+          task.state === "queued" ||
+          task.state === "claimed" ||
           task.evidence.reason === "not_yet_available",
       );
       if (pending) return INVESTIGATION_FAST_POLL_MS;

@@ -76,6 +76,14 @@ jobs:
       - name: Test (wp ins id contract)
         run: npm run test:wp-ins-id
 
+      # 可达性三值：`never_reported` 不能被塌缩成 `offline`（前者是「还没接上」，后者是「接上又掉了」）。
+      - name: Test (gateway reachability)
+        run: npm run test:gateway-reachability
+
+      # 「有效」= 可达 × 健康：离线的 healthy 只能算「上次」，unknown 不等于「异常」。
+      - name: Test (gateway validity)
+        run: npm run test:gateway-validity
+
 # 说明：本文件原先逐字节复制自 wist-gateway-web 的 ci.yml，已按本项目的实际能力收敛。
 # 本仓已加 tests/ 与 `test:agent-package-push`（发布 ② 契约），故恢复了对应步骤。
 # 仍**未**恢复的两条（属 gateway 侧 / 本仓尚不具备）：

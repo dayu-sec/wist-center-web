@@ -100,6 +100,88 @@
   font-size: 13px;
 }
 
+/* 隔离 / 解除隔离：页头右上角的次要动作（删离开的就是「下发闸门」，不是删除）。 */
+.quarantineButton {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quarantineButton:hover:not(:disabled) {
+  border-color: var(--warn-border);
+  color: var(--warn);
+}
+
+.quarantineButton:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.quarantineHint {
+  margin: 8px 0 0;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* 隔离前的可选原因：一行输入 + 确认，不弹层（次要动作不该打断阅读）。 */
+.quarantineForm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.quarantineInput {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 12px;
+}
+
+.quarantineInput::placeholder {
+  color: var(--text-4);
+}
+
+.quarantineConfirm {
+  flex: 0 0 auto;
+  padding: 5px 11px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quarantineConfirm:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.quarantineError {
+  margin: 8px 0 0;
+  color: var(--crit);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 /* 一张「规格表」：三组共用同一套列模板 —— **首列是组名**，后面四列是指标。
    之前组名单独占一行、指标另起网格，组名与指标各排各的，看起来「没对齐」
    （现场反馈）。现在组名进第一列，三组的所有行都落在同样的列上。

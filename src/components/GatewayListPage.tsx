@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import {
   useGatewayHistories,
+  useGatewayInstances,
   useGatewayList,
   useGatewayStatusView,
   useGatewayUptimes,
@@ -21,6 +22,18 @@ export function GatewayListPage() {
     error,
   } = useGatewayStatusView();
   const { data: listData } = useGatewayList();
+  // 隔离在实例视图里（状态视图是外部 crate 类型，不带这个字段）——这里 join 一份，
+  // 让态势页能直接标出「这台现在不会被下发」。includeArchived=true：隔离与归档正交。
+  const { data: instancesData } = useGatewayInstances(true);
+  const quarantinedIds = useMemo(
+    () =>
+      new Set(
+        (instancesData?.data ?? [])
+          .filter((instance) => instance.quarantinedAt)
+          .map((instance) => instance.gatewayId),
+      ),
+    [instancesData],
+  );
 
   const gatewayIds = useMemo(
     () => (statusData?.data ?? []).map((gateway) => gateway.gatewayId),
@@ -64,6 +77,7 @@ export function GatewayListPage() {
         histories={historiesData}
         historyLoading={isHistoriesLoading}
         loading={isLoading}
+        quarantinedIds={quarantinedIds}
       />
     </PageShell>
   );

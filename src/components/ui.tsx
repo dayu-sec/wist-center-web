@@ -49,19 +49,15 @@ export function lifecycleLabel(state: string): string {
       return "已创建（待部署）";
     case "Initializing":
       return "初始化中";
-    case "Running":
-      return "已运行";
-    case "Failed":
-      return "失败";
+    case "Linked":
+      return "已接入";
     default:
       return state;
   }
 }
 
 /** 业务身份绑定状态的中文标签（中心只存原始 status；未知值原样回显）。 */
-export function bindingStatusLabel(
-  status: string | null | undefined,
-): string {
+export function bindingStatusLabel(status: string | null | undefined): string {
   if (!status) return "未绑定";
   return (
     {
@@ -77,12 +73,10 @@ export function bindingStatusLabel(
 /** 实例生命周期状态对应的徽标色调。 */
 export function lifecycleTone(state: string): BadgeTone {
   switch (state) {
-    case "Running":
+    case "Linked":
       return "green";
     case "Initializing":
       return "blue";
-    case "Failed":
-      return "red";
     default:
       return "gray";
   }
@@ -111,14 +105,14 @@ export function PageShell({
   children,
 }: {
   title: string;
-  summary: string;
+  summary?: string;
   children: ReactNode;
 }) {
   return (
     <div className={styles.pageShell}>
       <header className={styles.pageHeader}>
         <h1 className={styles.pageTitle}>{title}</h1>
-        <p className={styles.pageSummary}>{summary}</p>
+        {summary ? <p className={styles.pageSummary}>{summary}</p> : null}
       </header>
       <main className={styles.pageMain}>{children}</main>
     </div>

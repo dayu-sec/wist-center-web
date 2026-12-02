@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import type { GatewayHistory, GatewayStatusView } from "../api";
-import { formatBytes, formatPercent } from "./ui";
+import { formatBytes, formatPercent, Badge } from "./ui";
 import { GatewayHealthBadge } from "./GatewayHealthBadge";
 import { GatewayHistoryChart } from "./GatewayHistoryChart";
 import { GatewayInstanceText } from "./GatewayInstanceText";
@@ -16,12 +16,15 @@ export function GatewayStatusCard({
   history,
   historySource,
   historyLoading,
+  quarantined = false,
 }: {
   gateway: GatewayStatusView;
   uptime?: number | null;
   history?: GatewayHistory | null;
   historySource?: "real" | "example";
   historyLoading?: boolean;
+  /** 已隔离（实例视图 join 而来）：仍在视野里，但中心不会向它下发。 */
+  quarantined?: boolean;
 }) {
   const isOffline = gateway.status === "offline";
   const stale =
@@ -34,7 +37,9 @@ export function GatewayStatusCard({
 
   return (
     <article
-      className={`${styles.card} ${isOffline ? styles.offlineCard : ""}`}
+      className={`${styles.card} ${isOffline ? styles.offlineCard : ""} ${
+        quarantined ? styles.quarantineCard : ""
+      }`}
     >
       <Link
         to={`/gateways/${encodeURIComponent(gateway.gatewayId)}`}
@@ -53,6 +58,11 @@ export function GatewayStatusCard({
             <GatewayInstanceText value={gateway.instanceId} />
           </div>
           <div className={styles.statusGroup}>
+            {quarantined ? (
+              <span title="中心不会向它下发发布计划 / 命令">
+                <Badge tone="amber">已隔离</Badge>
+              </span>
+            ) : null}
             <GatewayHealthBadge value={gateway.health} />
             <GatewayOnlineStatusBadge value={gateway.status} />
           </div>

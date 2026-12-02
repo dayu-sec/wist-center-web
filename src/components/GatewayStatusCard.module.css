@@ -39,6 +39,11 @@
   border-color: var(--crit-border);
 }
 
+/* 已隔离：不是故障（红），是「别碰它」——用琥珀色描边，且排在离线之后（两者同时存在时以隔离为准）。 */
+.quarantineCard {
+  border-color: var(--warn-border);
+}
+
 .top {
   display: flex;
   align-items: flex-start;

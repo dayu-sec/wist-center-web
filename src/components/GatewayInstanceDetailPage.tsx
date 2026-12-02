@@ -22,14 +22,12 @@ import styles from "./GatewayInstanceDetailPage.module.css";
 
 function lifecycleTone(state: GatewayInstanceLifecycleState): BadgeTone {
   switch (state) {
-    case "Running":
+    case "Linked":
       return "green";
     case "Initializing":
       return "blue";
     case "Provisioned":
       return "gray";
-    case "Failed":
-      return "red";
   }
 }
 
@@ -136,7 +134,8 @@ export function GatewayInstanceDetailPage() {
                 <div>
                   业务身份漂移：网关自报的 tenant_id 与中心绑定
                   {instance.customerId ? `（${instance.customerId}）` : ""}
-                  不一致。请检查网关的 data-plane .env 是否被手工改过；重新绑定即可重新下发。
+                  不一致。请检查网关的 data-plane .env
+                  是否被手工改过；重新绑定即可重新下发。
                 </div>
                 {instance.reportedTenantId ? (
                   <div>网关自报：{instance.reportedTenantId}</div>
@@ -151,16 +150,17 @@ export function GatewayInstanceDetailPage() {
           <GatewayAccessPanel
             gatewayId={instance.gatewayId}
             example={instanceIsExample}
-            // `Running` = 已接入并在上报（首次上报才从 Initializing 变 Running）：材料只在重装时用，
+            // `Linked` = 已接入并在上报（首次上报才从 Initializing 变 Linked）：材料只在重装时用，
             // 故不自动轮换接入券、也不默认摆安装代码。
-            enrolled={instance.lifecycleState === "Running"}
+            enrolled={instance.lifecycleState === "Linked"}
           />
 
           <section className={styles.card}>
             <header className={styles.cardHeader}>
               <h2 className={styles.cardTitle}>接入进度</h2>
               <p className={styles.cardSubtitle}>
-                待接入 → 已出示接入券（Initializing）→ 已上线（Running）。状态由 Center 侧生命周期记录。
+                待接入 → 已出示接入券（Initializing）→
+                已接入并在上报（Linked）。状态由 Center 侧生命周期记录。
               </p>
             </header>
             <div className={styles.timeline}>

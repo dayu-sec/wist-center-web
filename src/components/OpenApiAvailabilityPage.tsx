@@ -11,6 +11,7 @@ import {
   Badge,
   ErrorBanner,
   LoadingDots,
+  MetricCard,
   PageShell,
   SectionCard,
   formatRelativeTime,
@@ -62,6 +63,22 @@ function probeLabel(probe: OpenApiInterface): string {
   return "不可用";
 }
 
+/** 「最近检查」的人话：刚跑完的那几十次复查不该显示成 0 秒前。 */
+function checkedAtLabel(at: number | null): string {
+  if (at === null) return "—";
+  if (Date.now() - at < 5_000) return "刚刚";
+  return formatRelativeTime(new Date(at));
+}
+
+function availabilityTone(
+  availability: number | null,
+): "green" | "amber" | "red" | undefined {
+  if (availability === null) return undefined;
+  if (availability >= 100) return "green";
+  if (availability >= 50) return "amber";
+  return "red";
+}
+
 export function OpenApiAvailabilityPage() {
   const [data, setData] = useState<OpenApiStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +103,8 @@ export function OpenApiAvailabilityPage() {
       const probes = next.interfaces;
       setSamples((previous) => ({
         total: previous.total + probes.length,
-        ok: previous.ok + probes.filter((probe) => probe.status === "ok").length,
+        ok:
+          previous.ok + probes.filter((probe) => probe.status === "ok").length,
       }));
     } catch (err) {
       if (!mounted.current) return;
@@ -119,151 +137,185 @@ export function OpenApiAvailabilityPage() {
     }
   }
 
-  const okProbes = data?.interfaces.filter((probe) => probe.status === "ok").length ?? 0;
+  const okProbes =
+    data?.interfaces.filter((probe) => probe.status === "ok").length ?? 0;
   const probeCount = data?.interfaces.length ?? 0;
   const availability =
     samples.total === 0 ? null : Math.round((samples.ok / samples.total) * 100);
+  // 未配置开放面时，「0/0 项正常」会被读成故障；这时如实说「未配置」。
+  const probeHint = data
+    ? probeCount === 0
+      ? "未配置"
+      : `${okProbes}/${probeCount}`
+    : loading
+      ? "读取中…"
+      : "暂无结果";
 
   return (
     <PageShell
       title="接口可用性"
       summary="第三方调查 API 的现场自查：开放面 listener 与调查路由是否真的可用，以及当前版本的接口清单与 curl 示例。"
     >
-      <div className={styles.tabs} role="tablist" aria-label="接口可用性视图">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === "probes"}
-          className={`${styles.tab} ${section === "probes" ? styles.tabActive : ""}`}
-          onClick={() => setSection("probes")}
-        >
-          <span className={styles.tabLabel}>接口状态</span>
-          <span className={styles.tabHint}>
-            {data
-              ? `${okProbes}/${probeCount} 项正常`
-              : loading
-                ? "读取中…"
-                : "暂无结果"}
-          </span>
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={section === "api"}
-          className={`${styles.tab} ${section === "api" ? styles.tabActive : ""}`}
-          onClick={() => setSection("api")}
-        >
-          <span className={styles.tabLabel}>接口定义</span>
-          <span className={styles.tabHint}>
-            {operations.length > 0 ? `${operations.length} 个接口 · 中心输出` : "暂无清单"}
-          </span>
-        </button>
-      </div>
-
+      {/* ErrorBanner 自带与页头一致的宽度口径，所以放在内容块外面，避免被二次收窄。 */}
       {error ? (
         <ErrorBanner>
           读取开放面状态失败：{error}
-          <button type="button" className={styles.linkButton} onClick={() => void load()}>
+          <button
+            type="button"
+            className={styles.linkButton}
+            onClick={() => void load()}
+          >
             重试
           </button>
         </ErrorBanner>
       ) : null}
 
-      {loading && !data ? (
-        <SectionCard title="接口状态">
-          <LoadingDots />
-        </SectionCard>
-      ) : null}
-
-      {section === "probes" && data ? (
-        <ProbeSection
-          data={data}
-          availability={availability}
-          checkedAt={checkedAt}
-          onRefresh={() => void load()}
-        />
-      ) : null}
-
-      {section === "api" ? (
-        <SectionCard
-          title="接口定义"
-          subtitle={
-            document
-              ? `接口清单由中心自己输出（OpenAPI ${document.openapi}，v${document.info.version}）：路径与参数跟着代码走，页面不维护第二份。`
-              : "接口清单来自后端 GET /api/v1/admin/open-api；拿不到时先看「接口状态」。"
-          }
-        >
-          <div className={styles.toolbar}>
-            <Badge tone={operations.length > 0 ? "blue" : "gray"}>
-              {operations.length > 0 ? `${operations.length} 个接口` : "无清单"}
-            </Badge>
-            <button type="button" className={styles.button} onClick={() => void load()}>
-              重新读取
+      <div className={styles.content}>
+        <div className={styles.tabBar}>
+          <div
+            className={styles.tabs}
+            role="tablist"
+            aria-label="接口可用性视图"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === "probes"}
+              className={`${styles.tab} ${section === "probes" ? styles.tabActive : ""}`}
+              onClick={() => setSection("probes")}
+            >
+              接口状态
+              <span className={styles.tabHint}>{probeHint}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={section === "api"}
+              className={`${styles.tab} ${section === "api" ? styles.tabActive : ""}`}
+              onClick={() => setSection("api")}
+            >
+              接口定义
+              <span className={styles.tabHint}>
+                {operations.length > 0 ? `${operations.length} 个` : "—"}
+              </span>
             </button>
           </div>
-
-          <div className={styles.baseRow}>
-            <label className={styles.baseField}>
-              <span className={styles.label}>调用基地址（curl 示例用）</span>
-              <input
-                className={styles.input}
-                value={baseUrl}
-                placeholder={data?.base_url ?? "https://<开放面地址>"}
-                onChange={(event) => updateBaseUrl(event.target.value)}
-              />
-            </label>
-            {data ? (
-              <span className={styles.configLine}>
-                角色 <code className={styles.mono}>{data.required_role}</code>
-                <span className={styles.dot}>·</span>
-                凭据服务 {data.credentials_enabled ? "已启用" : "未启用"}
-              </span>
-            ) : null}
+          <div className={styles.tabMeta}>
+            <span>每 {REFRESH_MS / 1000} 秒自动复查</span>
+            <button
+              type="button"
+              className={styles.button}
+              title="重新读取开放面探活与接口清单"
+              onClick={() => void load()}
+            >
+              刷新
+            </button>
           </div>
+        </div>
 
-          {operations.length > 0 && document ? (
-            <div className={styles.apiList}>
-              {operations.map(({ path, method, operation }) => (
-                <OperationCard
-                  key={`${method}:${path}`}
-                  path={path}
-                  method={method}
-                  operation={operation}
-                  document={document}
-                  baseUrl={effectiveBase}
+        {loading && !data ? (
+          <SectionCard title="接口状态">
+            <LoadingDots />
+          </SectionCard>
+        ) : null}
+
+        {section === "probes" && data ? (
+          <ProbeSection
+            data={data}
+            availability={availability}
+            checkedAt={checkedAt}
+            samples={samples}
+          />
+        ) : null}
+
+        {section === "api" ? (
+          <SectionCard
+            title="接口清单"
+            subtitle={
+              document
+                ? `接口清单由中心自己输出（OpenAPI ${document.openapi}，v${document.info.version}）：路径与参数跟着代码走，页面不维护第二份。`
+                : "接口清单来自后端 GET /api/v1/admin/open-api；拿不到时先看「接口状态」。"
+            }
+          >
+            <div className={styles.baseRow}>
+              <label className={styles.baseField}>
+                <span className={styles.label}>调用基地址（curl 示例用）</span>
+                <input
+                  className={styles.input}
+                  value={baseUrl}
+                  placeholder={data?.base_url ?? "https://<开放面地址>"}
+                  onChange={(event) => updateBaseUrl(event.target.value)}
                 />
-              ))}
+              </label>
+              <div className={styles.metaRow}>
+                <Badge tone={operations.length > 0 ? "blue" : "gray"}>
+                  {operations.length > 0
+                    ? `${operations.length} 个接口`
+                    : "无清单"}
+                </Badge>
+                {data ? (
+                  <span className={styles.configLine}>
+                    角色{" "}
+                    <code className={styles.mono}>{data.required_role}</code>
+                    <span className={styles.dot}>·</span>
+                    凭据服务 {data.credentials_enabled ? "已启用" : "未启用"}
+                  </span>
+                ) : null}
+              </div>
             </div>
-          ) : (
-            <p className={styles.empty}>这个中心版本还没有输出开放面接口清单。</p>
-          )}
 
-          <p className={styles.note}>
-            令牌由 <code className={styles.mono}>wist-cred</code> 为第三方签发
-            （<code className={styles.mono}>audience = wist-center</code>、
-            <code className={styles.mono}>roles = investigation:run</code>，
-            <code className={styles.mono}>resources.agents</code> 限定可调查的机器）。
-            它<b>不经过本页面</b>：示例统一写成{" "}
-            <code className={styles.mono}>{'"authorization: Bearer ${WCR_TOKEN}"'}</code>，
-            在自己的终端里先灌进去再跑：
-          </p>
+            {operations.length > 0 && document ? (
+              <div className={styles.apiList}>
+                {operations.map(({ path, method, operation }) => (
+                  <OperationCard
+                    key={`${method}:${path}`}
+                    path={path}
+                    method={method}
+                    operation={operation}
+                    document={document}
+                    baseUrl={effectiveBase}
+                  />
+                ))}
+              </div>
+            ) : (
+              <p className={styles.empty}>
+                这个中心版本还没有输出开放面接口清单。
+              </p>
+            )}
 
-          <pre className={styles.code}>
-            {"read -rs WCR_TOKEN && export WCR_TOKEN   # 不回显，也不进 shell history"}
-          </pre>
+            <p className={styles.note}>
+              令牌由 <code className={styles.mono}>wist-cred</code> 为第三方签发
+              （<code className={styles.mono}>audience = wist-center</code>、
+              <code className={styles.mono}>roles = investigation:run</code>，
+              <code className={styles.mono}>resources.agents</code>{" "}
+              限定可调查的机器）。 它<b>不经过本页面</b>：示例统一写成{" "}
+              <code className={styles.mono}>
+                {'"authorization: Bearer ${WCR_TOKEN}"'}
+              </code>
+              ， 在自己的终端里先灌进去再跑：
+            </p>
 
-          <p className={styles.note}>
-            不要直接把令牌拼进命令行：那会留在 <code className={styles.mono}>~/.zsh_history</code> 里，
-            运行期间也会出现在 <code className={styles.mono}>ps</code> 输出中。也不要把令牌写进工单或截图。
-          </p>
+            <pre className={styles.code}>
+              {
+                "read -rs WCR_TOKEN && export WCR_TOKEN   # 不回显，也不进 shell history"
+              }
+            </pre>
 
-          <p className={styles.note}>
-            报告正文不在中心：调查成功后按返回的{" "}
-            <code className={styles.mono}>evidence.cmd_id</code> 去{" "}
-            <code className={styles.mono}>wist-field</code> 取。
-          </p>
-        </SectionCard>
-      ) : null}
+            <p className={styles.note}>
+              不要直接把令牌拼进命令行：那会留在{" "}
+              <code className={styles.mono}>~/.zsh_history</code> 里，
+              运行期间也会出现在 <code className={styles.mono}>ps</code>{" "}
+              输出中。也不要把令牌写进工单或截图。
+            </p>
+
+            <p className={styles.note}>
+              报告正文不在中心：调查成功后按返回的{" "}
+              <code className={styles.mono}>evidence.cmd_id</code> 去{" "}
+              <code className={styles.mono}>wist-field</code> 取。
+            </p>
+          </SectionCard>
+        ) : null}
+      </div>
     </PageShell>
   );
 }
@@ -272,82 +324,116 @@ function ProbeSection({
   data,
   availability,
   checkedAt,
-  onRefresh,
+  samples,
 }: {
   data: OpenApiStatus;
   availability: number | null;
   checkedAt: number | null;
-  onRefresh: () => void;
+  samples: { total: number; ok: number };
 }) {
+  const probeCount = data.interfaces.length;
+  const okCount = data.interfaces.filter(
+    (probe) => probe.status === "ok",
+  ).length;
+  const probeToneValue =
+    okCount === probeCount ? "green" : okCount === 0 ? "red" : "amber";
+
   return (
     <SectionCard
       title="接口状态"
-      subtitle="探活由中心自己回环发起（外部系统可能连不到开放面，中心一定连得到本机 listener）；每 30 秒自动复查。"
+      subtitle="探活由中心自己回环发起（外部系统可能连不到开放面，中心一定连得到本机 listener）。"
     >
-      <div className={styles.summaryRow}>
-        <Badge tone={data.enabled ? "green" : "gray"}>
-          {data.enabled ? "开放面已启用" : "开放面未启用"}
-        </Badge>
-        {data.listen_addr ? (
-          <span className={styles.summaryItem}>
-            监听 <code className={styles.mono}>{data.listen_addr}</code>
-          </span>
-        ) : null}
-        {data.base_url ? (
-          <span className={styles.summaryItem}>
-            对外地址 <code className={styles.mono}>{data.base_url}</code>
-          </span>
-        ) : null}
-        <span className={styles.summaryItem}>
-          本次会话可用率{" "}
-          <strong>{availability === null ? "—" : `${availability}%`}</strong>
-        </span>
-        <span className={styles.summaryItem}>
-          最近检查{" "}
-          {checkedAt ? formatRelativeTime(new Date(checkedAt)) : "—"}
-          <button type="button" className={styles.linkButton} onClick={onRefresh}>
-            立即复查
-          </button>
-        </span>
-      </div>
-
-      {data.interfaces.length === 0 ? (
-        <p className={styles.empty}>
-          开放面未配置（<code className={styles.mono}>server.open_addr</code> 为空）：
-          这一版没有可探活的目标。配好并重启中心后这里会出现 listener 与调查路由两项。
-        </p>
-      ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>检查</th>
-                <th>覆盖</th>
-                <th>状态</th>
-                <th>延迟</th>
-                <th>说明</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.interfaces.map((probe) => (
-                <tr key={probe.id}>
-                  <td>
-                    <div className={styles.probeLabel}>{probe.label}</div>
-                    <div className={styles.probeUrl}>{probe.url}</div>
-                  </td>
-                  <td className={styles.meta}>{probe.covers ?? "—"}</td>
-                  <td>
-                    <Badge tone={probeTone(probe)}>{probeLabel(probe)}</Badge>
-                  </td>
-                  <td className={styles.meta}>
-                    {probe.latency_ms === undefined ? "—" : `${probe.latency_ms} ms`}
-                  </td>
-                  <td className={styles.meta}>{probe.detail ?? "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {probeCount === 0 ? (
+        <div className={styles.emptyState}>
+          <p className={styles.emptyTitle}>开放面未配置</p>
+          <p className={styles.emptyBody}>
+            中心的 <code className={styles.mono}>server.open_addr</code>{" "}
+            为空，这一版没有可探活的目标。
+          </p>
+          <ol className={styles.steps}>
+            <li>
+              配置 <code className={styles.mono}>server.open_addr</code>
+              （开放面监听地址）； 给第三方看的对外地址是{" "}
+              <code className={styles.mono}>server.open_public_url</code>。
+            </li>
+            <li>
+              重启中心。此后本页会出现 listener
+              与调查路由两项探活，并按上面节奏自动复查。
+            </li>
+          </ol>
         </div>
+      ) : (
+        <>
+          <div className={styles.statusBar}>
+            <Badge tone={data.enabled ? "green" : "gray"}>
+              {data.enabled ? "开放面已启用" : "开放面未启用"}
+            </Badge>
+            {data.listen_addr ? (
+              <span className={styles.chip}>
+                监听 <code className={styles.mono}>{data.listen_addr}</code>
+              </span>
+            ) : null}
+            {data.base_url ? (
+              <span className={styles.chip}>
+                对外地址 <code className={styles.mono}>{data.base_url}</code>
+              </span>
+            ) : null}
+          </div>
+
+          <div className={styles.metrics}>
+            <MetricCard
+              label="探活项"
+              value={`${okCount}/${probeCount}`}
+              hint="listener 与调查路由，中心回环自查"
+              tone={probeToneValue}
+            />
+            <MetricCard
+              label="本次会话可用率"
+              value={availability === null ? "—" : `${availability}%`}
+              hint={`打开页面以来共 ${samples.total} 次探活`}
+              tone={availabilityTone(availability)}
+            />
+            <MetricCard
+              label="最近检查"
+              value={checkedAtLabel(checkedAt)}
+              hint="页面打开期间每 30 秒复查一次"
+            />
+          </div>
+
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <th>检查</th>
+                  <th>覆盖</th>
+                  <th>状态</th>
+                  <th>延迟</th>
+                  <th>说明</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.interfaces.map((probe) => (
+                  <tr key={probe.id}>
+                    <td>
+                      <div className={styles.probeLabel}>{probe.label}</div>
+                      <div className={styles.probeUrl}>{probe.url}</div>
+                    </td>
+                    <td className={styles.meta}>{probe.covers ?? "—"}</td>
+                    <td>
+                      <Badge tone={probeTone(probe)}>{probeLabel(probe)}</Badge>
+                    </td>
+                    <td className={styles.meta}>
+                      {probe.latency_ms === undefined
+                        ? "—"
+                        : `${probe.latency_ms} ms`}
+                    </td>
+                    <td className={styles.meta}>{probe.detail ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </SectionCard>
   );
@@ -378,7 +464,9 @@ function OperationCard({
       <summary className={styles.summary}>
         <span className={styles.method}>{method.toUpperCase()}</span>
         <code className={styles.path}>{path}</code>
-        {operation.summary ? <span className={styles.opSummary}>{operation.summary}</span> : null}
+        {operation.summary ? (
+          <span className={styles.opSummary}>{operation.summary}</span>
+        ) : null}
         {secured ? <span className={styles.lock}>需要令牌</span> : null}
       </summary>
       <div className={styles.operationBody}>
@@ -410,7 +498,9 @@ function OperationCard({
                       <td>{parameter.in}</td>
                       <td>{type}</td>
                       <td>{parameter.required ? "是" : "否"}</td>
-                      <td className={styles.meta}>{parameter.description ?? ""}</td>
+                      <td className={styles.meta}>
+                        {parameter.description ?? ""}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -449,7 +539,9 @@ function OperationCard({
           </div>
         ) : null}
 
-        <div className={styles.meta}>响应：{responseSummary(operation) || "—"}</div>
+        <div className={styles.meta}>
+          响应：{responseSummary(operation) || "—"}
+        </div>
       </div>
     </details>
   );

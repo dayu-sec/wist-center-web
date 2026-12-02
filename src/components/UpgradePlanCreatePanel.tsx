@@ -18,6 +18,7 @@ import {
   planPhases,
 } from "@dayu-sec/wist-web-core/release";
 import { GatewayTargetBlock } from "./GatewayTargetBlock";
+import { useDispatchableFleet } from "./useDispatchableFleet";
 import { useGatewayTargets } from "./useGatewayTargets";
 import { targetsMissingVersion } from "./gatewayUpgradeTargets";
 import { UPGRADE_COMPONENTS } from "./releaseComponents";
@@ -47,6 +48,9 @@ export function UpgradePlanCreatePanel() {
   const mutation = useCreateUpgradePlan();
   const { data: statusData } = useGatewayStatusView();
   const gateways = statusData?.data ?? [];
+  // 隔离的网关不进候选（隔离信息只在实例视图里）：中心会在建计划时 409。
+  const fleetSources = useDispatchableFleet(gateways);
+  const dispatchableGateways = fleetSources.gateways;
   const releases = useReleasesForComponents(COMPONENTS);
   const versionsByComponent = releases.versions;
 
@@ -70,7 +74,7 @@ export function UpgradePlanCreatePanel() {
   const exampleData = exampleFleet || exampleVersions;
 
   // 升级目标：默认全选在线，可逐台取消 / 加回（选中范围就是灰度切分的范围）。
-  const fleet = useGatewayTargets(gateways, exampleFleet);
+  const fleet = useGatewayTargets(dispatchableGateways, exampleFleet);
   const selected = fleet.selected;
 
   const [phaseCount, setPhaseCount] = useState(3);
@@ -146,7 +150,11 @@ export function UpgradePlanCreatePanel() {
         <div className={styles.block}>
           <div className={styles.blockHeader}>
             <span className={styles.blockTitle}>升级目标（可多选）</span>
-            <button type="button" className={styles.addButton} onClick={addTarget}>
+            <button
+              type="button"
+              className={styles.addButton}
+              onClick={addTarget}
+            >
               + 添加目标
             </button>
           </div>
@@ -201,10 +209,11 @@ export function UpgradePlanCreatePanel() {
         </div>
 
         <GatewayTargetBlock
-          gateways={gateways}
+          gateways={dispatchableGateways}
           targetIds={selected}
           fleetSize={fleet.fleetSize}
           offlineCount={fleet.offlineCount}
+          quarantinedCount={fleetSources.quarantinedCount}
           exampleFleet={exampleFleet}
           exampleVersions={exampleVersions}
           onToggle={fleet.toggle}
@@ -221,7 +230,11 @@ export function UpgradePlanCreatePanel() {
           </div>
 
           {phaseCounts.length > 0 ? (
-            <div className={styles.countTabs} role="group" aria-label="灰度阶段数">
+            <div
+              className={styles.countTabs}
+              role="group"
+              aria-label="灰度阶段数"
+            >
               {phaseCounts.map((count) => (
                 <button
                   key={count}
@@ -242,8 +255,9 @@ export function UpgradePlanCreatePanel() {
 
           <span className={styles.formNote}>
             目标 {selected.length} 台，最多分{" "}
-            {phaseCounts.length > 0 ? phaseCounts[phaseCounts.length - 1] : 0} 批 —— 每段至少 1 台，
-            按排序后的 gateway_id 依次切片、互不重叠（一个网关只升一次）。推进一律人工确认。
+            {phaseCounts.length > 0 ? phaseCounts[phaseCounts.length - 1] : 0}{" "}
+            批 —— 每段至少 1 台， 按排序后的 gateway_id
+            依次切片、互不重叠（一个网关只升一次）。推进一律人工确认。
           </span>
 
           {phasePlan.error ? (
@@ -270,7 +284,9 @@ export function UpgradePlanCreatePanel() {
                   </div>
                   <div className={styles.phaseBody}>
                     <div className={styles.phaseTop}>
-                      <span className={styles.phaseIndex}>第 {phase.index} 批</span>
+                      <span className={styles.phaseIndex}>
+                        第 {phase.index} 批
+                      </span>
                       <span
                         className={`${styles.phaseScale} ${
                           phase.isCanary
@@ -280,7 +296,9 @@ export function UpgradePlanCreatePanel() {
                               : ""
                         }`}
                       >
-                        {phase.isFinal ? "全量（剩余）" : phaseScaleLabel(phase)}
+                        {phase.isFinal
+                          ? "全量（剩余）"
+                          : phaseScaleLabel(phase)}
                       </span>
                       <span className={styles.phaseMeta}>
                         新增 {phase.targetIds.length} 个

@@ -268,7 +268,25 @@ export interface AgentInvestigationDispatched {
 }
 
 export type GatewayInstanceLifecycleState =
-  "Provisioned" | "Initializing" | "Running" | "Failed";
+  "Provisioned" | "Initializing" | "Linked";
+
+/**
+ * 生命周期状态归一：旧中心会发 `Running`（0.24 及以前）和 `Failed`（已从契约删除）。
+ *
+ * 前后端滚动升级期间两边都可能先动：读到旧值不能把页面打崩，也不能把一个已不存在的
+ * 状态原样宣出来。`Running` 与 `Linked` 同义；其余旧值（`Failed` / 未知）按未接入处理。
+ */
+function normalizeLifecycle(raw: string): GatewayInstanceLifecycleState {
+  switch (raw) {
+    case "Linked":
+    case "Running":
+      return "Linked";
+    case "Initializing":
+      return "Initializing";
+    default:
+      return "Provisioned";
+  }
+}
 
 export interface GatewayInstance {
   gatewayId: string;
@@ -280,6 +298,10 @@ export interface GatewayInstance {
   initUrl?: string;
   /** 归档时刻；`null` = 未归档。归档是**标记**（默认视图隐藏、可恢复），不是删除。 */
   archivedAt: string | null;
+  /** 隔离时刻；`null` = 正常。隔离 = 中心不再向它发起任何下发（计划 / 命令 / 策略）。 */
+  quarantinedAt?: string | null;
+  /** 隔离原因（交接说明，可空；解除隔离时后端一并清空）。 */
+  quarantineReason?: string | null;
   /** 业务身份绑定（Center 字段名 `customer_id`；数据面叫 `tenant_id`）。未绑定 → null。 */
   customerId?: string | null;
   /** 绑定下发/生效状态：bound / applied / drift / failed；未绑定 → null。 */
@@ -295,6 +317,16 @@ export interface GatewayInstance {
   bindingLastError?: string | null;
   /** 网关**自报**的 tenant_id（漂移时用来对照；权威值仍是 customerId）。 */
   reportedTenantId?: string | null;
+  /** 最后一次状态上报时刻；`null` = **从未上报过**（这一列只有状态上报会写）。 */
+  lastSeenAt?: string | null;
+  /**
+   * 可达性（服务端派生，与在线窗口同一口径）：`online` / `offline` / `never_reported`。
+   *
+   * 为什么不用状态接口的 `status` 判：它只包含**上报过**的网关、且只有 online/offline
+   * 两值 —— 「从未上报」只能靠「不在列表里」猜，而这个缺席还会被归档过滤干扰。
+   * 旧中心不返回这个字段 → `undefined`，页面退回按状态视图推断。
+   */
+  reachability?: "online" | "offline" | "never_reported";
 }
 
 /** 网关实例安装指引（创建后交付给操作者）。 */
@@ -939,11 +971,12 @@ function normalizeGatewayInstance(payload: any): GatewayInstance {
       pick(payload, "instance_id", "instanceId"),
       "instance.instanceId",
     ),
-    lifecycleState:
-      (requiredString(
+    lifecycleState: normalizeLifecycle(
+      requiredString(
         pick(payload, "lifecycle_state", "lifecycleState"),
         "instance.lifecycleState",
-      ) as GatewayInstanceLifecycleState) ?? "Provisioned",
+      ) ?? "Provisioned",
+    ),
     initializedAt:
       pick(payload, "initialized_at", "initializedAt") === null ||
       pick(payload, "initialized_at", "initializedAt") === undefined
@@ -961,6 +994,25 @@ function normalizeGatewayInstance(payload: any): GatewayInstance {
     archivedAt: (() => {
       const raw = pick(payload, "archived_at", "archivedAt");
       return raw === null || raw === undefined ? null : String(raw);
+    })(),
+    // 隔离时刻 / 原因（旧后端不带 → null，页面不冒充已隔离）。
+    quarantinedAt: (() => {
+      const raw = pick(payload, "quarantined_at", "quarantinedAt");
+      return raw === null || raw === undefined ? null : String(raw);
+    })(),
+    quarantineReason: emptyStringToNull(
+      optionalString(pick(payload, "quarantine_reason", "quarantineReason")),
+    ),
+    // 最后上报时刻 / 可达性（旧后端不返回 → null / undefined，页面退回按状态视图推断）。
+    lastSeenAt: (() => {
+      const raw = pick(payload, "last_seen_at", "lastSeenAt");
+      return raw === null || raw === undefined ? null : String(raw);
+    })(),
+    reachability: (() => {
+      const raw = pick(payload, "reachability");
+      return raw === "online" || raw === "offline" || raw === "never_reported"
+        ? raw
+        : undefined;
     })(),
     // 业务身份绑定（后端列表视图已带出；旧后端不带 → null，页面不冒充已绑定）。
     customerId: optionalString(pick(payload, "customer_id", "customerId")),
@@ -1108,7 +1160,9 @@ function normalizeStringMap(payload: unknown): Record<string, string> {
     return {};
   }
   const map: Record<string, string> = {};
-  for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(
+    payload as Record<string, unknown>,
+  )) {
     if (value === null || value === undefined) continue;
     map[key] = String(value);
   }
@@ -1156,8 +1210,7 @@ export function normalizeCompatReport(payload: unknown): CompatReport | null {
   const rawChecks = record.checks;
   return {
     status,
-    checkedAt:
-      optionalString(record.checked_at ?? record.checkedAt) ?? "",
+    checkedAt: optionalString(record.checked_at ?? record.checkedAt) ?? "",
     current: normalizeStringMap(record.current),
     checks: Array.isArray(rawChecks)
       ? rawChecks
@@ -1637,7 +1690,7 @@ function exampleGatewayLifecycle(gatewayId: string): LifecycleEvent[] {
     {
       gatewayId,
       fromState: "Initializing",
-      toState: "Running",
+      toState: "Linked",
       at: isoMinutesAgo(5),
     },
   ];
@@ -1984,13 +2037,41 @@ export async function setGatewayArchived(
   return normalizeGatewayInstance(raw);
 }
 
+/**
+ * 隔离 / 解除隔离一台网关（`AdminSetGatewayQuarantine`）。
+ *
+ * 隔离是**下发闸门**，与归档正交：隔离后中心不再向它发起任何下发（发布计划 / 命令 / 策略），
+ * 但状态上报与只读查询照常 —— 它仍然出现在列表与态势里，只是带一个「已隔离」。
+ * **对在线网关同样合法**，且**不会**因为网关重连而自动解除。
+ *
+ * **刻意不回落示例**：写操作，失败要冒出来（与 `setGatewayArchived` 同取舍）。
+ */
+export async function setGatewayQuarantined(
+  gatewayId: string,
+  quarantined: boolean,
+  reason?: string,
+): Promise<GatewayInstance> {
+  const raw = await requestJson<any>(
+    `/api/v1/admin/gateways/${encodeURIComponent(gatewayId)}/quarantine`,
+    {
+      method: "POST",
+      body: JSON.stringify(
+        quarantined
+          ? { quarantined: true, reason: reason?.trim() || null }
+          : { quarantined: false },
+      ),
+    },
+  );
+  return normalizeGatewayInstance(raw);
+}
+
 function exampleGatewayInstances(): GatewayInstance[] {
   const now = new Date().toISOString();
   return [
     {
       gatewayId: "gw-001",
       instanceId: "inst-7f2a",
-      lifecycleState: "Running",
+      lifecycleState: "Linked",
       createdAt: now,
       initializedAt: now,
       initUrl:
@@ -2020,7 +2101,7 @@ function exampleGatewayInstances(): GatewayInstance[] {
     {
       gatewayId: "gw-004",
       instanceId: "inst-4e77",
-      lifecycleState: "Failed",
+      lifecycleState: "Provisioned",
       createdAt: now,
       initializedAt: null,
       initUrl:
@@ -2345,7 +2426,8 @@ function exampleReleases(component: string): ReleasePackage[] {
             actual: "0.8.6",
             ok: false,
             severity: "warn",
-            message: "`wist-gateway` 0.8.6 不在 `>=0.9.0 <0.10.0` 内（兼容模式下可共存）",
+            message:
+              "`wist-gateway` 0.8.6 不在 `>=0.9.0 <0.10.0` 内（兼容模式下可共存）",
           },
         ],
       },
@@ -2618,7 +2700,9 @@ export interface AdminJobQuery {
  *
  * **刻意不回落示例**：任务队列的价值在于「真实在跑什么」，示例数据会让人把假的当成现场。
  */
-export async function fetchJobs(query: AdminJobQuery = {}): Promise<AdminJob[]> {
+export async function fetchJobs(
+  query: AdminJobQuery = {},
+): Promise<AdminJob[]> {
   const params = new URLSearchParams({
     limit: String(query.limit ?? 50),
   });
@@ -2626,9 +2710,7 @@ export async function fetchJobs(query: AdminJobQuery = {}): Promise<AdminJob[]> 
     const value = query[key]?.trim();
     if (value) params.set(key, value);
   }
-  const raw = await requestJson<any>(
-    `/api/v1/admin/jobs?${params.toString()}`,
-  );
+  const raw = await requestJson<any>(`/api/v1/admin/jobs?${params.toString()}`);
   const items = Array.isArray(raw) ? raw : [];
   return items.map(normalizeAdminJob);
 }
@@ -3131,9 +3213,7 @@ export interface BackendVersionInfo {
 
 export function normalizeBackendVersion(payload: unknown): BackendVersionInfo {
   const record = payload as
-    | { version?: unknown; stack_version?: unknown }
-    | null
-    | undefined;
+    { version?: unknown; stack_version?: unknown } | null | undefined;
   const version = requiredString(record?.version, "version");
   const raw = record?.stack_version;
   if (raw === undefined || raw === null) {
@@ -3439,7 +3519,9 @@ function investigationEvidenceUrl(
   )}/investigations${suffix}`;
 }
 
-export function normalizeInvestigationTask(payload: any): AgentInvestigationTask {
+export function normalizeInvestigationTask(
+  payload: any,
+): AgentInvestigationTask {
   const evidence = payload?.evidence ?? {};
   return {
     commandId: requiredString(
@@ -3461,10 +3543,12 @@ export function normalizeInvestigationTask(payload: any): AgentInvestigationTask
       reason: evidence?.reason ?? undefined,
       kind: evidence?.kind ?? undefined,
       verdict: evidence?.verdict ?? undefined,
-      sizeBytes: (pick(evidence, "size_bytes", "sizeBytes") as number) ?? undefined,
+      sizeBytes:
+        (pick(evidence, "size_bytes", "sizeBytes") as number) ?? undefined,
       sensitivity: evidence?.sensitivity ?? undefined,
       retentionDays:
-        (pick(evidence, "retention_days", "retentionDays") as number) ?? undefined,
+        (pick(evidence, "retention_days", "retentionDays") as number) ??
+        undefined,
     },
   };
 }
@@ -3497,21 +3581,27 @@ export async function launchAgentInvestigation(
   agentId: string,
   input: { topic: string; top?: number; maxSeconds?: number; reason?: string },
 ): Promise<AgentInvestigationDispatched> {
-  const raw = await requestJson<any>(investigationEvidenceUrl(gatewayId, agentId), {
-    method: "POST",
-    body: JSON.stringify({
-      topic: input.topic,
-      ...(input.top ? { top: input.top } : {}),
-      ...(input.maxSeconds ? { max_seconds: input.maxSeconds } : {}),
-      ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
-    }),
-  });
+  const raw = await requestJson<any>(
+    investigationEvidenceUrl(gatewayId, agentId),
+    {
+      method: "POST",
+      body: JSON.stringify({
+        topic: input.topic,
+        ...(input.top ? { top: input.top } : {}),
+        ...(input.maxSeconds ? { max_seconds: input.maxSeconds } : {}),
+        ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
+      }),
+    },
+  );
   return {
     gatewayId: requiredString(
       pick(raw, "gateway_id", "gatewayId"),
       "investigation.gatewayId",
     ),
-    agentId: requiredString(pick(raw, "agent_id", "agentId"), "investigation.agentId"),
+    agentId: requiredString(
+      pick(raw, "agent_id", "agentId"),
+      "investigation.agentId",
+    ),
     commandId: requiredString(
       pick(raw, "command_id", "commandId"),
       "investigation.commandId",
@@ -3526,14 +3616,19 @@ export async function fetchAgentInvestigations(
   gatewayId: string,
   agentId: string,
 ): Promise<AgentInvestigationList> {
-  const raw = await requestJson<any>(investigationEvidenceUrl(gatewayId, agentId));
+  const raw = await requestJson<any>(
+    investigationEvidenceUrl(gatewayId, agentId),
+  );
   const tasks = Array.isArray(raw?.tasks) ? raw.tasks : [];
   return {
     gatewayId: requiredString(
       pick(raw, "gateway_id", "gatewayId"),
       "investigation.gatewayId",
     ),
-    agentId: requiredString(pick(raw, "agent_id", "agentId"), "investigation.agentId"),
+    agentId: requiredString(
+      pick(raw, "agent_id", "agentId"),
+      "investigation.agentId",
+    ),
     reportedAt: (pick(raw, "reported_at", "reportedAt") as string) ?? null,
     lastDispatch: normalizeDispatchResult(
       pick(raw, "last_dispatch", "lastDispatch"),
@@ -3638,10 +3733,7 @@ export interface OpenApiDocument {
 }
 
 export type OpenApiInterfaceStatus =
-  | "ok"
-  | "unavailable"
-  | "not_configured"
-  | (string & {});
+  "ok" | "unavailable" | "not_configured" | (string & {});
 
 /** 一条探活结果。`not_configured` 是「未启用」，不是故障。 */
 export interface OpenApiInterface {

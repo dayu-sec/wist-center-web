@@ -38,6 +38,25 @@
   line-height: 1.55;
 }
 
+.headerMeta {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 已隔离：不隐藏（与归档相反），所以在列表头显式计数。 */
+.quarantineCount {
+  padding: 3px 9px;
+  border: 1px solid var(--warn-border);
+  border-radius: 999px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .count {
   flex: 0 0 auto;
   padding: 3px 9px;
