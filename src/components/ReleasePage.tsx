@@ -1,11 +1,8 @@
 import { useState } from "react";
-import { useGatewayAgentsForAll, useGatewayStatusView } from "../hooks";
 import { PageShell } from "./ui";
 import { UpgradePlanCreatePanel } from "./UpgradePlanCreatePanel";
 import { AgentPackagePushPanel } from "./AgentPackagePushPanel";
 import { KnowledgePackagePushPanel } from "./KnowledgePackagePushPanel";
-import { GatewayOnlineStatusBadge } from "./GatewayOnlineStatusBadge";
-import { GatewayVersionText } from "./GatewayVersionText";
 import { WparseReleasePanel } from "./WparseReleasePanel";
 import styles from "./ReleaseWorkspace.module.css";
 
@@ -65,11 +62,6 @@ const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
  */
 export function ReleasePage() {
   const [activeFlow, setActiveFlow] = useState<ReleaseFlow>("upgrade");
-  const { data: statusData } = useGatewayStatusView();
-  const gateways = statusData?.data ?? [];
-  const gatewayIds = gateways.map((gateway) => gateway.gatewayId);
-  const { data: agentsData } = useGatewayAgentsForAll(gatewayIds);
-  const agents = agentsData ?? [];
 
   return (
     <PageShell
@@ -145,59 +137,6 @@ export function ReleasePage() {
               subtitle="配置 / infra 仓库：创建计划，批准后重载目标网关的 infra 分组。"
             />
           )}
-        </div>
-      </section>
-
-      <section className={styles.inventorySection}>
-        <header className={styles.sectionHeader}>
-          <div>
-            <h2 className={styles.sectionTitle}>已部署版本</h2>
-            <p className={styles.sectionSubtitle}>
-              这些版本来自当前在线状态上报，用于评估发布/升级范围。
-            </p>
-          </div>
-        </header>
-        <div className={styles.inventoryGrid}>
-          <section className={styles.inventoryCard}>
-            <h3 className={styles.inventoryTitle}>Gateway</h3>
-            {gateways.length === 0 ? (
-              <div className={styles.empty}>暂无网关。</div>
-            ) : (
-              <div className={styles.table}>
-                {gateways.map((gateway) => (
-                  <div key={gateway.gatewayId} className={styles.row}>
-                    <span className={styles.rowMain}>{gateway.gatewayId}</span>
-                    <span className={styles.rowVersion}>
-                      <GatewayVersionText value={gateway.version} />
-                    </span>
-                    <GatewayOnlineStatusBadge value={gateway.status} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <section className={styles.inventoryCard}>
-            <h3 className={styles.inventoryTitle}>Agent</h3>
-            {agents.length === 0 ? (
-              <div className={styles.empty}>暂无 Agent。</div>
-            ) : (
-              <div className={styles.table}>
-                {agents.map((agent) => (
-                  <div key={agent.agentId} className={styles.row}>
-                    <span className={styles.rowMain}>
-                      {agent.agentId}
-                      <span className={styles.rowSub}>{agent.gatewayId}</span>
-                    </span>
-                    <span className={styles.rowVersion}>
-                      <GatewayVersionText value={agent.version} />
-                    </span>
-                    <GatewayOnlineStatusBadge value={agent.status} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
         </div>
       </section>
     </PageShell>

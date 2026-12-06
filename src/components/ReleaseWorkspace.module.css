@@ -1,7 +1,6 @@
-/* 版本发布页：发布工作区（目标切换 + 表单）与已部署版本清单。 */
+/* 版本发布页：发布工作区（目标切换 + 表单）。 */
 
-.workspace,
-.inventorySection {
+.workspace {
   width: calc(100% - 48px);
   max-width: calc(var(--content-max) - 48px);
   margin: 0 auto;
@@ -12,15 +11,11 @@
   box-shadow: var(--shadow-sm);
 }
 
-.workspaceHeader,
-.sectionHeader {
+.workspaceHeader {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-}
-
-.workspaceHeader {
   margin-bottom: 16px;
 }
 
@@ -30,8 +25,7 @@
   font-weight: 700;
 }
 
-.workspaceSubtitle,
-.sectionSubtitle {
+.workspaceSubtitle {
   margin-top: 4px;
   color: var(--text-3);
   font-size: 12.5px;
@@ -142,128 +136,9 @@
   margin-top: 14px;
 }
 
-.inventorySection {
-  padding-top: 18px;
-  padding-bottom: 18px;
-}
-
-.sectionHeader {
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.sectionTitle {
-  color: var(--text);
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.inventoryGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.inventoryCard {
-  min-width: 0;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg-elevated);
-}
-
-.inventoryTitle {
-  margin-bottom: 11px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-/* ---------- 已部署版本清单：与主机列表同一套行式表格 ---------- */
-
-.table {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-}
-
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.row:last-child {
-  border-bottom: none;
-}
-
-.row:hover {
-  background: var(--overlay-soft);
-}
-
-.rowMain {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.rowSub {
-  display: block;
-  margin-top: 2px;
-  overflow-wrap: anywhere;
-  color: var(--text-4);
-  font-family: var(--font);
-  font-size: 11.5px;
-  font-weight: 400;
-}
-
-.rowVersion {
-  flex-shrink: 0;
-}
-
-.empty {
-  padding: 22px 12px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-sm);
-  color: var(--text-3);
-  font-size: 12.5px;
-  text-align: center;
-}
-
 @media (max-width: 860px) {
-  .workspace,
-  .inventorySection {
+  .workspace {
     width: calc(100% - 32px);
     max-width: none;
-  }
-}
-
-@media (max-width: 640px) {
-  .inventoryGrid {
-    grid-template-columns: 1fr;
-  }
-
-  .row {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .rowVersion {
-    grid-column: 1 / 2;
-  }
-
-  .row > :last-child {
-    grid-column: 2 / 3;
-    grid-row: 1 / span 2;
   }
 }

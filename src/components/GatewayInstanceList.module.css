@@ -60,6 +60,17 @@
   color: var(--crit);
 }
 
+/* 隔离计数：不是故障，是「别碰它」——用琥珀色，与卡片描边/徽标同一语义。 */
+.summaryItemWarn {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.summaryItemWarn strong {
+  color: var(--warn);
+}
+
 .groups {
   display: flex;
   flex-direction: column;
@@ -112,48 +123,44 @@
   gap: 10px;
 }
 
-/* 一行 = 卡片 + 行级动作（归档）。动作必须在 `<a>` **外面**：按钮嵌在链接里是非法结构，
-   点归档会顺手导航到详情页。 */
-.itemWrap {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  min-width: 0;
-}
-
-.itemWrap .item {
-  flex: 1 1 auto;
-}
-
+/* 一张实例卡 = 可点区（身份 / 状态）+ 底栏动作。
+   动作必须在 `<a>` 外面（按钮嵌在链接里是非法结构，会顺手导航），
+   但也不能挂在卡片右侧：按钮宽度不同会把每张卡片挤成不等宽。 */
 .item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
   min-width: 0;
-  padding: 12px 14px;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  outline: none;
   background: var(--bg-elevated);
-  text-decoration: none;
   transition:
     border-color 0.15s ease,
     background 0.15s ease;
 }
 
-.item:hover {
+.itemLink {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px;
+  outline: none;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* 只在悬停「可点区」时提亮；悬停底栏动作不应该显得整张卡可点。 */
+.item:has(.itemLink:hover) {
   border-color: var(--border-strong);
   background: var(--surface-2);
 }
 
-.item:focus-visible {
+.item:has(.itemLink:focus-visible) {
   border-color: var(--accent-border);
   box-shadow: var(--ring);
-}
-
-.item[data-state="Failed"] {
-  border-color: var(--crit-border);
 }
 
 /* 已接入但掉线：与网关态势页一致，用危险色描边而不是整块染色。 */
@@ -234,27 +241,28 @@
   font-weight: 600;
 }
 
-/* 行级动作（归档 / 隔离）：竖排跟在卡片右侧，不抢卡片本身的点击区。 */
+/* 行级动作（归档 / 隔离）：卡片底栏，右对齐；不抢可点区，也不影响卡片宽度。 */
 .itemActions {
   display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  justify-content: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface-2) 55%, transparent);
 }
 
-/* 行级「归档 / 取消归档」：跟在卡片右侧，次要比重，不抢卡片本身的点击区。 */
-.archiveButton {
-  flex: 0 0 auto;
-  align-self: center;
-  min-height: 30px;
+.actionButton {
+  min-height: 26px;
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--surface);
   color: var(--text-2);
+  font-family: var(--font);
   font-size: 11.5px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition:
     border-color 0.15s ease,
@@ -262,17 +270,28 @@
     color 0.15s ease;
 }
 
-.archiveButton:hover:not(:disabled) {
+.actionButton:hover:not(:disabled) {
   border-color: var(--accent-border);
   background: var(--surface-3);
   color: var(--accent-strong);
 }
 
-.archiveButton:disabled {
-  border-color: var(--border-strong);
-  background: var(--border-strong);
-  color: var(--text-4);
+.actionButton:disabled {
+  opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* 「确认隔离」：不再下发是不可逆的运维决定，用琥珀色而不是危险红（它不是故障）。 */
+.actionWarn {
+  border-color: var(--warn-border);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.actionWarn:hover:not(:disabled) {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 /* 「显示已归档」开关：与计数胶囊同排，弱化成一条可点的说明。 */
@@ -311,7 +330,7 @@
 }
 
 .empty {
-  padding: 22px 14px;
+  padding: 16px 14px;
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg-elevated);
@@ -351,16 +370,25 @@
   }
 
   .item {
-    align-items: flex-start;
+    align-items: stretch;
+  }
+
+  .itemLink {
     flex-direction: column;
+    align-items: flex-start;
   }
 
   .itemAside {
     align-items: center;
     flex-direction: row;
+    flex-wrap: wrap;
   }
 
   .itemActions {
-    flex-direction: row;
+    justify-content: flex-start;
+  }
+
+  .actionButton {
+    flex: 1 1 auto;
   }
 }

@@ -35,6 +35,11 @@ const cases: Array<[string, string]> = [
     "https://github.com/galaxio-labs/galaxy-flow/releases/download/v0.16.1-alpha/galaxy-flow-v0.16.1-alpha-x86_64-unknown-linux-musl.tar.gz",
     "galaxy-flow",
   ],
+  [
+    // 审批终端：与 agentd 同形（带 `v` 前缀 / 预发布后缀 / target-triple）。
+    "https://github.com/dayu-sec/wist-approve/releases/download/v0.59.2-alpha/wist-approve-v0.59.2-alpha-x86_64-unknown-linux-musl.tar.gz",
+    "wist-approve",
+  ],
   ["wist-gateway-stack-0.1.17.tar.gz", "wist-gateway-stack"],
   ["/var/pkg/wist-agentd-0.1.34.bin", "wist-agentd"],
   [
@@ -82,6 +87,21 @@ assertEqual(
   ),
   null,
   "matching component passes",
+);
+// 审批终端同样适用：录到 agentd 标签页要当场指出应发到 `wist-approve`。
+const approveMismatch = componentMismatchError(
+  "wist-agentd",
+  "https://x.example/wist-approve-v0.59.2-alpha-aarch64-apple-darwin.tar.gz",
+);
+assert(approveMismatch !== null, "should flag approve under agentd");
+assert(approveMismatch.includes("wist-approve"), approveMismatch);
+assertEqual(
+  componentMismatchError(
+    "wist-approve",
+    "https://x.example/wist-approve-v0.59.2-alpha-aarch64-apple-darwin.tar.gz",
+  ),
+  null,
+  "approve matching component passes",
 );
 // 来源读不出包名 → 放行（交给中心下载后定夺）。
 assertEqual(

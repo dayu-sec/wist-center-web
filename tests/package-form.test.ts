@@ -6,6 +6,7 @@ import {
   type ArtifactRow,
 } from "../src/packageForm";
 import type { ResolvedGitHubAsset } from "../src/api";
+import { versionFromArtifactUrl } from "../src/api/admin";
 import { sha256Error } from "../src/sha256";
 
 // 集成测试：`PackagePanel` 两个表单（单制品 / 多平台）的**提交前校验流程**。
@@ -32,14 +33,24 @@ function assertEqual<T>(actual: T, expected: T, message: string): void {
 }
 
 const AGENTD = "wist-agentd";
+const APPROVE = "wist-approve";
 const GOOD_SHA = "a".repeat(64);
 const AGENTD_URL =
   "https://x.example/wist-agentd-v0.2.1-alpha-aarch64-apple-darwin.tar.gz";
+const APPROVE_URL =
+  "https://x.example/wist-approve-v0.59.2-alpha-aarch64-apple-darwin.tar.gz";
 const GWLINKD_URL =
   "https://x.example/wist-gwlinkd-v0.7.1-alpha-aarch64-apple-darwin.tar.gz";
 // 组件只在目录里、文件名只有版本 → 读不出包名 → 一律放行（交给中心下载后定夺）。
 const NAMELESS_URL =
   "https://artifacts.example.com/wist-agentd/v2.4.1-aarch64-apple-darwin.tar.gz";
+
+// 表单预览的版本必须与中心最终记录的版本同形（含 `v` 前缀 / 预发布后缀）。
+assertEqual(
+  versionFromArtifactUrl(APPROVE_URL),
+  "v0.59.2-alpha",
+  "approve version preview",
+);
 
 // ── 单制品表单：组件不符优先于摘要格式 ──
 {
@@ -61,6 +72,18 @@ const NAMELESS_URL =
     validateSingleArtifact(AGENTD, NAMELESS_URL, GOOD_SHA).url,
     null,
     "single: nameless source defers",
+  );
+
+  // 审批终端与 agentd 同形，也走同一套预检。
+  assertEqual(
+    validateSingleArtifact(APPROVE, APPROVE_URL, GOOD_SHA).url,
+    null,
+    "single: approve matching component passes",
+  );
+  const approveMismatch = validateSingleArtifact(APPROVE, AGENTD_URL, GOOD_SHA);
+  assert(
+    approveMismatch.url !== null && approveMismatch.url.includes("wist-agentd"),
+    `single: approve rejects agentd: ${approveMismatch.url}`,
   );
 }
 
@@ -110,6 +133,16 @@ const NAMELESS_URL =
     null,
     "row: nameless source defers",
   );
+  assertEqual(
+    validateArtifactRow(APPROVE, row(APPROVE_URL)),
+    null,
+    "row: approve matching component passes",
+  );
+  const approveRowMismatch = validateArtifactRow(APPROVE, row(AGENTD_URL));
+  assert(
+    approveRowMismatch !== null && approveRowMismatch.includes("wist-agentd"),
+    `row: approve rejects agentd: ${approveRowMismatch}`,
+  );
 }
 
 // ── 一键解析（GitHub Release）后：整批制品的组件预检 ──
@@ -130,6 +163,23 @@ const NAMELESS_URL =
     resolvedAssetsComponentError(AGENTD, []),
     null,
     "resolve: empty batch passes",
+  );
+  assertEqual(
+    resolvedAssetsComponentError(APPROVE, [
+      APPROVE_URL,
+      APPROVE_URL,
+      APPROVE_URL,
+    ]),
+    null,
+    "resolve: approve batch matches",
+  );
+  const approveResolveErr = resolvedAssetsComponentError(APPROVE, [
+    APPROVE_URL,
+    AGENTD_URL,
+  ]);
+  assert(
+    approveResolveErr !== null && approveResolveErr.includes("wist-agentd"),
+    `resolve: approve batch rejects agentd: ${approveResolveErr}`,
   );
 }
 

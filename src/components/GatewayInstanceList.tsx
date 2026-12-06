@@ -74,6 +74,14 @@ function InstanceGroup({
   /** 隔离 / 解除隔离（任何状态的网关都能被隔离：闸门与接入进度正交）。 */
   onQuarantine?: (row: InstanceRow) => void;
 }) {
+  /**
+   * 隔离只是「别再下发」，但误点的代价不小（之后所有计划 / 命令都会被拒）。
+   * 所以初始态是一次性按钮，隔离走两步：先点「隔离」→ 再点「确认隔离」。
+   * 解除隔离是恢复正常，不需要复核，直接生效。
+   */
+  const [confirmingQuarantine, setConfirmingQuarantine] = useState<
+    string | null
+  >(null);
   return (
     <section className={styles.group} aria-labelledby={id}>
       <header className={styles.groupHeader}>
@@ -108,18 +116,21 @@ function InstanceGroup({
             const canArchive = archivable && running && offline && !archived;
             const quarantined = Boolean(instance.quarantinedAt);
             return (
-              <div key={instance.gatewayId} className={styles.itemWrap}>
+              <article
+                key={instance.gatewayId}
+                className={styles.item}
+                data-state={instance.lifecycleState}
+                data-archived={archived ? "true" : undefined}
+                data-quarantined={quarantined ? "true" : undefined}
+                data-runtime={running ? reachability : "n/a"}
+              >
                 <Link
                   to={
                     running
                       ? `/gateways/${encodeURIComponent(instance.gatewayId)}`
                       : `/instance/${encodeURIComponent(instance.gatewayId)}`
                   }
-                  className={styles.item}
-                  data-state={instance.lifecycleState}
-                  data-archived={archived ? "true" : undefined}
-                  data-quarantined={quarantined ? "true" : undefined}
-                  data-runtime={running ? reachability : "n/a"}
+                  className={styles.itemLink}
                 >
                   <div className={styles.itemMain}>
                     <div className={styles.gatewayId}>{instance.gatewayId}</div>
@@ -145,28 +156,22 @@ function InstanceGroup({
                           : `最后上报 ${formatRelativeTime(lastSeenAt)}`}
                       </div>
                     ) : null}
-                    {archived ? (
-                      <div className={styles.archivedHint}>
-                        已归档
-                        {instance.archivedAt
-                          ? ` · ${formatRelativeTime(instance.archivedAt)}`
-                          : ""}
+                    {/* 隔离/归档的「已…」交给徽标；这里只放徽标装不下的信息（原因 / 时间）。 */}
+                    {quarantined && instance.quarantineReason ? (
+                      <div className={styles.quarantineHint}>
+                        隔离原因：{instance.quarantineReason}
                       </div>
                     ) : null}
-                    {quarantined ? (
-                      <div className={styles.quarantineHint}>
-                        已隔离
-                        {instance.quarantineReason
-                          ? ` · ${instance.quarantineReason}`
-                          : ""}
+                    {archived ? (
+                      <div className={styles.archivedHint}>
+                        {instance.archivedAt
+                          ? `归档于 ${formatRelativeTime(instance.archivedAt)}`
+                          : "已归档"}
                       </div>
                     ) : null}
                   </div>
                   <div className={styles.itemAside}>
-                    {quarantined ? <Badge tone="amber">已隔离</Badge> : null}
-                    {instance.bindingStatus === "drift" && !archived ? (
-                      <Badge tone="red">身份漂移</Badge>
-                    ) : null}
+                    {/* 可达性是主状态，永远占第一行；隔离/归档是叠加标记，排在后面。 */}
                     {archived ? (
                       <Badge tone="gray">已归档</Badge>
                     ) : running && reachability !== "unknown" ? (
@@ -176,16 +181,22 @@ function InstanceGroup({
                         {lifecycleLabel(instance.lifecycleState)}
                       </Badge>
                     )}
+                    {quarantined ? <Badge tone="amber">已隔离</Badge> : null}
+                    {instance.bindingStatus === "drift" && !archived ? (
+                      <Badge tone="red">身份漂移</Badge>
+                    ) : null}
                     <span className={styles.actionLabel}>
                       {running ? "运行详情 →" : "接入材料 →"}
                     </span>
                   </div>
                 </Link>
+                {/* 动作必须在 `<a>` 外面（按钮嵌在链接里是非法结构，会顺手导航）；
+                    放进卡片底栏而不是卡片右侧：否则按钮宽度会把每张卡片挤成不等宽。 */}
                 <div className={styles.itemActions}>
                   {archivable && (canArchive || archived) ? (
                     <button
                       type="button"
-                      className={styles.archiveButton}
+                      className={styles.actionButton}
                       disabled={archivePending}
                       onClick={() => onArchive?.(row)}
                       title={
@@ -197,21 +208,53 @@ function InstanceGroup({
                       {archived ? "取消归档" : "归档"}
                     </button>
                   ) : null}
-                  <button
-                    type="button"
-                    className={styles.archiveButton}
-                    disabled={quarantinePending}
-                    onClick={() => onQuarantine?.(row)}
-                    title={
-                      quarantined
-                        ? "解除隔离：之后它又能被选成下发目标"
-                        : "隔离这台网关：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）"
-                    }
-                  >
-                    {quarantined ? "解除隔离" : "隔离"}
-                  </button>
+                  {quarantined ? (
+                    <button
+                      type="button"
+                      className={styles.actionButton}
+                      disabled={quarantinePending}
+                      onClick={() => onQuarantine?.(row)}
+                      title="解除隔离：之后它又能被选成下发目标"
+                    >
+                      解除隔离
+                    </button>
+                  ) : confirmingQuarantine === instance.gatewayId ? (
+                    <>
+                      <button
+                        type="button"
+                        className={`${styles.actionButton} ${styles.actionWarn}`}
+                        disabled={quarantinePending}
+                        onClick={() => {
+                          onQuarantine?.(row);
+                          setConfirmingQuarantine(null);
+                        }}
+                        title="确认后中心立即不再向它下发发布计划 / 命令"
+                      >
+                        确认隔离
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.actionButton}
+                        onClick={() => setConfirmingQuarantine(null)}
+                      >
+                        取消
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.actionButton}
+                      disabled={quarantinePending}
+                      onClick={() =>
+                        setConfirmingQuarantine(instance.gatewayId)
+                      }
+                      title="隔离这台网关：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）"
+                    >
+                      隔离
+                    </button>
+                  )}
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -295,9 +338,7 @@ export function GatewayInstanceList() {
             </span>
           ) : null}
           {quarantinedCount > 0 ? (
-            <span
-              className={`${styles.summaryItem} ${styles.summaryItemAlert}`}
-            >
+            <span className={`${styles.summaryItem} ${styles.summaryItemWarn}`}>
               <strong>{quarantinedCount}</strong> 已隔离
             </span>
           ) : null}

@@ -121,6 +121,32 @@ assert(
   `kind 未归一化：${batch.data.kind}`,
 );
 
+// 审批终端也走同一条批量通道：路径按组件派生，不另开端点。
+recorded = [];
+responder = () =>
+  Response.json(
+    { ...job, component: "wist-approve", kind: "publish_batch" },
+    { status: 202 },
+  );
+const approveBatch = await publishReleaseBatch("wist-approve", {
+  requestedBy: "admin",
+  artifacts: [
+    {
+      artifactUrl:
+        "https://example/wist-approve-v0.59.2-alpha-aarch64-apple-darwin.tar.gz",
+      expectedSha256: "f".repeat(64),
+    },
+  ],
+});
+assert(
+  recorded[0].url === "/api/v1/admin/releases/wist-approve/batch",
+  `审批终端批量发布路径不对：${recorded[0].url}`,
+);
+assert(
+  approveBatch.data.component === "wist-approve",
+  `审批终端 component 未归一化：${approveBatch.data.component}`,
+);
+
 // --- 3. 任务查询 / 列表 ----------------------------------------------------
 recorded = [];
 responder = () => Response.json({ ...job, state: "succeeded" });

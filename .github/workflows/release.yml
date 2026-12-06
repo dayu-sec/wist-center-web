@@ -41,6 +41,22 @@ jobs:
       - name: Test (package sources contract)
         run: npm run test:package-sources
 
+      # 发布页组件清单：wist-approve 的三平台托管口径 / 不误入 ① 或 ②。
+      - name: Test (release components)
+        run: npm run test:release-components
+
+      # 「组件 ↔ 包」来源侧预检：审批终端的真实制品名必须能识别。
+      - name: Test (artifact name)
+        run: npm run test:artifact-name
+
+      # 录入表单的提交前校验链（单制品 / 多平台 / 一键解析）。
+      - name: Test (package form)
+        run: npm run test:package-form
+
+      # 批量发布通道：wist-approve 与 agentd 走同一套异步任务契约。
+      - name: Test (release download job)
+        run: npm run test:release-download-job
+
   # 2. 构建多架构镜像并推送 ghcr.io。
   docker:
     needs: [verify]

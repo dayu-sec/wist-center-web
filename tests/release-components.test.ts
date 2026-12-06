@@ -15,7 +15,8 @@ import { RELEASE_TARGETS } from "../src/components/packageTargets";
 //   1. ① 升级安装必须包含 `wist-gwlinkd`（自更新通道）；
 //   2. `wist-agentd` 只能走 ②，绝不能回到 ①；
 //   3. ① 里每个组件都必须在包管理里有对应的托管目标（否则选不到版本）；
-//   4. 清单不得有重复项。
+//   4. 清单不得有重复项；
+//   5. `wist-approve` 与 wist-agentd 同口径托管（三平台），但既不进 ① 也不归 ②。
 //
 // Usage: npm run test:release-components
 
@@ -50,6 +51,10 @@ assert(
 
 // ① 的每个组件都必须在包管理里可托管 —— 否则发布页的版本下拉永远是空的。
 const managed = new Set(RELEASE_TARGETS.map((target) => target.component));
+assert(
+  managed.size === RELEASE_TARGETS.length,
+  `包管理组件不得重复：${RELEASE_TARGETS.map((target) => target.component).join(",")}`,
+);
 for (const component of UPGRADE_COMPONENTS) {
   assert(managed.has(component), `包管理缺少 ① 组件 ${component} 的托管目标`);
 }
@@ -82,6 +87,37 @@ assert(gwlinkd !== undefined, "包管理缺少 wist-gwlinkd 目标");
 assert(
   gwlinkd?.platforms?.length === 3,
   `wist-gwlinkd 必须是三平台目标，实际 ${gwlinkd?.platforms?.length ?? 0}`,
+);
+
+// 审批终端（wist-approve）与 agentd 同口径：三平台一次录入；它是网关包管理取件的来源，
+// 既不由中心直接升级（①），也不走 Agent 包下发（②）。
+const approve = RELEASE_TARGETS.find(
+  (target) => target.component === "wist-approve",
+);
+assert(approve !== undefined, "包管理缺少 wist-approve 目标");
+assert(
+  approve?.platforms?.length === 3,
+  `wist-approve 必须是三平台目标，实际 ${approve?.platforms?.length ?? 0}`,
+);
+// 平台 triple 必须与中心 `required_platforms` / 网关分发白名单逐字对得上；
+// 写错不会报错，只会在现场取件时 404。
+const approveTriples = (approve?.platforms ?? []).map((slot) => slot.id).sort();
+assert(
+  JSON.stringify(approveTriples) ===
+    JSON.stringify([
+      "aarch64-apple-darwin",
+      "aarch64-unknown-linux-musl",
+      "x86_64-unknown-linux-musl",
+    ]),
+  `wist-approve 平台 triple 不对：${approveTriples.join(",")}`,
+);
+assert(
+  !upgrade.includes("wist-approve"),
+  "wist-approve 只做托管，不能出现在 ① 升级安装",
+);
+assert(
+  !(AGENT_PACKAGE_COMPONENTS as readonly string[]).includes("wist-approve"),
+  "wist-approve 不归 ② Agent 包下发管",
 );
 
 // gateway-stack 是单制品（包名无 target-triple），不应带平台槽位。
