@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PageShell } from "./ui";
 import { UpgradePlanCreatePanel } from "./UpgradePlanCreatePanel";
 import { AgentPackagePushPanel } from "./AgentPackagePushPanel";
+import { ApproverPackagePushPanel } from "./ApproverPackagePushPanel";
 import { KnowledgePackagePushPanel } from "./KnowledgePackagePushPanel";
 import { WparseReleasePanel } from "./WparseReleasePanel";
 import styles from "./ReleaseWorkspace.module.css";
@@ -9,6 +10,7 @@ import styles from "./ReleaseWorkspace.module.css";
 type ReleaseFlow =
   | "upgrade"
   | "agent-package"
+  | "approver-package"
   | "knowledge"
   | "wparse-rules"
   | "wparse-infra";
@@ -17,8 +19,8 @@ type Flow = { key: ReleaseFlow; name: string; tagline: string };
 
 /**
  * 发布方式分两组，避免把「装运行时」和「推内容 / 规则」混在一排：
- * - 运行时：① 宿主组件升级安装、② Agent 包下发；
- * - 内容与配置：③ 知识库、④ wparse-rules、⑤ wparse-infra。
+ * - 运行时：① 宿主组件升级安装、② Agent 包下发、③ 审批终端包下发；
+ * - 内容与配置：④ 知识库、⑤ wparse-rules、⑥ wparse-infra。
  */
 const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
   {
@@ -30,22 +32,31 @@ const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
         name: "① 升级安装",
         tagline: "stack / gops / gx / gwlinkd",
       },
-      { key: "agent-package", name: "② Agent 包下发", tagline: "推到网关包管理" },
+      {
+        key: "agent-package",
+        name: "② Agent 包下发",
+        tagline: "推到网关包管理",
+      },
+      {
+        key: "approver-package",
+        name: "③ 审批终端包下发",
+        tagline: "推到网关审批终端包管理",
+      },
     ],
   },
   {
     key: "content",
     label: "内容与配置",
     flows: [
-      { key: "knowledge", name: "③ 知识库下发", tagline: "推到网关知识库管理" },
+      { key: "knowledge", name: "④ 知识库下发", tagline: "推到网关知识库管理" },
       {
         key: "wparse-rules",
-        name: "④ wparse-rules",
+        name: "⑤ wparse-rules",
         tagline: "规则 / 模型 tag 发布",
       },
       {
         key: "wparse-infra",
-        name: "⑤ wparse-infra",
+        name: "⑥ wparse-infra",
         tagline: "配置 / infra tag 发布",
       },
     ],
@@ -53,10 +64,11 @@ const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
 ];
 
 /**
- * 发布：把**中心托管的包**装出去，两种（区别在「谁决定升级」）：
+ * 发布：把**中心托管的包**装出去，三种运行时方式（区别在「谁决定升级 / 生效」）：
  * ① 升级安装 —— `wist-gateway-stack` / `galaxy-ops` / `galaxy-flow` / `wist-gwlinkd` 推到网关，
  *    中心决定、装下去（gwlinkd 自己覆盖二进制，重启后核对版本回执）；
- * ② Agent 包下发 —— `wist-agentd` 推到网关的包管理，是否升级由网关决定。
+ * ② Agent 包下发 —— `wist-agentd` 推到网关的包管理，是否升级由网关决定；
+ * ③ 审批终端包下发 —— `wist-approve` 推到网关的审批终端包管理，审批人从网关下载。
  *
  * 包本身的录入/历史见「安装包管理」页。
  */
@@ -66,17 +78,20 @@ export function ReleasePage() {
   return (
     <PageShell
       title="发布计划"
-      summary="把中心托管的包 / 规则发出去，分两组：运行时（① 宿主组件升级安装、② Agent 包推到包管理）；内容与配置（③ 知识库、④/⑤ 选 wparse-rules / wparse-infra 的 tag 重载目标网关）。四种方式都先建计划，到「发布执行」页批准后才真正下发。"
+      summary="把中心托管的包 / 规则发出去，分两组：运行时（① 宿主组件升级安装、② Agent 包、③ 审批终端包推到网关管理）；内容与配置（④ 知识库、⑤/⑥ 选 wparse-rules / wparse-infra 的 tag 重载目标网关）。六种方式都先建计划，到「发布执行」页批准后才真正下发。"
     >
       <section className={styles.workspace}>
         <header className={styles.workspaceHeader}>
           <div>
             <h2 className={styles.workspaceTitle}>发布方式</h2>
             <p className={styles.workspaceSubtitle}>
-              运行时（①②）决定「装什么、怎么升」：① 由中心直接推下去安装；② 只把包交给网关，
-              升不升由网关决定。内容与配置（③④⑤）决定「推什么内容 / 规则」：③ 知识库内容是否激活
-              由计划里的开关决定；④/⑤ 选中 tag 后同样先落一份计划，批准后由中心经 wparse-proxy
-              命令队列投给目标网关（网关只做 relay）。
+              运行时（①②③）决定「装什么、怎么升 / 发什么包」：①
+              由中心直接推下去安装；② 只把包 交给网关，升不升由网关决定；③
+              把审批终端包交给网关托管，审批人从网关下载。内容与
+              配置（④⑤⑥）决定「推什么内容 / 规则」：④
+              知识库内容是否激活由计划里的开关决定； ⑤/⑥ 选中 tag
+              后同样先落一份计划，批准后由中心经 wparse-proxy
+              命令队列投给目标网关 （网关只做 relay）。
             </p>
           </div>
         </header>
@@ -122,6 +137,8 @@ export function ReleasePage() {
             <UpgradePlanCreatePanel />
           ) : activeFlow === "agent-package" ? (
             <AgentPackagePushPanel />
+          ) : activeFlow === "approver-package" ? (
+            <ApproverPackagePushPanel />
           ) : activeFlow === "knowledge" ? (
             <KnowledgePackagePushPanel />
           ) : activeFlow === "wparse-rules" ? (

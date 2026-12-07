@@ -1,12 +1,13 @@
 {
   "name": "wist-center-web",
   "private": true,
-  "version": "0.33.0",
+  "version": "0.34.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
     "test:agent-package-push": "tsx tests/agent-package-push-contract.test.ts",
+    "test:approver-package-push": "tsx tests/approver-package-push-contract.test.ts",
     "test:knowledge-package-push": "tsx tests/knowledge-package-push-contract.test.ts",
     "test:artifact-name": "tsx tests/artifact-name.test.ts",
     "test:package-form": "tsx tests/package-form.test.ts",

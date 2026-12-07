@@ -29,7 +29,8 @@ import styles from "./PlanForm.module.css";
  * 复用「发布执行」页。
  *
  * 两种落地共用这一份表单，差别只有三处（由 props 表达）：
- *   - `action`：计划动作值（`push-agent-package` / `push-knowledge-package`）；
+ *   - `action`：计划动作值（`push-agent-package` / `push-approver-package` /
+ *     `push-knowledge-package`）；
  *   - `buildSpec`：动作参数（知识库多一个 `activate`）；
  *   - `activateOption`：是否显示「录入后立即激活」开关。
  */

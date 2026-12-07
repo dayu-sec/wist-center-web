@@ -57,6 +57,10 @@ jobs:
       - name: Test (release download job)
         run: npm run test:release-download-job
 
+      # 审批终端包下发：动作字面量 / spec / 创建回执 / 写失败不回落。
+      - name: Test (approver package push)
+        run: npm run test:approver-package-push
+
   # 2. 构建多架构镜像并推送 ghcr.io。
   docker:
     needs: [verify]

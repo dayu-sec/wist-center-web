@@ -1,5 +1,6 @@
 import {
   AGENT_PACKAGE_COMPONENTS,
+  APPROVER_PACKAGE_COMPONENTS,
   KNOWLEDGE_PACKAGE_COMPONENTS,
   MANUAL_GATEWAY_UPGRADE_COMPONENTS,
   UPGRADE_COMPONENTS,
@@ -39,6 +40,11 @@ assert(
     AGENT_PACKAGE_COMPONENTS[0] === "wist-agentd",
   `② 只发 wist-agentd：${AGENT_PACKAGE_COMPONENTS.join(",")}`,
 );
+assert(
+  APPROVER_PACKAGE_COMPONENTS.length === 1 &&
+    APPROVER_PACKAGE_COMPONENTS[0] === "wist-approve",
+  `③ 只发 wist-approve：${APPROVER_PACKAGE_COMPONENTS.join(",")}`,
+);
 
 assert(
   new Set(upgrade).size === upgrade.length,
@@ -60,6 +66,9 @@ for (const component of UPGRADE_COMPONENTS) {
 }
 for (const component of AGENT_PACKAGE_COMPONENTS) {
   assert(managed.has(component), `包管理缺少 ② 组件 ${component} 的托管目标`);
+}
+for (const component of APPROVER_PACKAGE_COMPONENTS) {
+  assert(managed.has(component), `包管理缺少 ③ 组件 ${component} 的托管目标`);
 }
 assert(
   KNOWLEDGE_PACKAGE_COMPONENTS.length === 1 &&
@@ -89,7 +98,7 @@ assert(
   `wist-gwlinkd 必须是三平台目标，实际 ${gwlinkd?.platforms?.length ?? 0}`,
 );
 
-// 审批终端（wist-approve）与 agentd 同口径：三平台一次录入；它是网关包管理取件的来源，
+// 审批终端（wist-approve）与 agentd 同口径：三平台一次录入；它走 ③ 审批终端包下发，
 // 既不由中心直接升级（①），也不走 Agent 包下发（②）。
 const approve = RELEASE_TARGETS.find(
   (target) => target.component === "wist-approve",
@@ -113,11 +122,15 @@ assert(
 );
 assert(
   !upgrade.includes("wist-approve"),
-  "wist-approve 只做托管，不能出现在 ① 升级安装",
+  "wist-approve 的发布页入口是 ③，不能出现在 ① 升级安装",
 );
 assert(
   !(AGENT_PACKAGE_COMPONENTS as readonly string[]).includes("wist-approve"),
   "wist-approve 不归 ② Agent 包下发管",
+);
+assert(
+  APPROVER_PACKAGE_COMPONENTS[0] === "wist-approve",
+  "③ 审批终端包下发只发 wist-approve",
 );
 
 // gateway-stack 是单制品（包名无 target-triple），不应带平台槽位。

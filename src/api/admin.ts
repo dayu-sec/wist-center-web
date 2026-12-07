@@ -556,6 +556,15 @@ export interface RolloutPlanDetail {
 export const AGENT_PACKAGE_PUSH_ACTION = "push-agent-package";
 
 /**
+ * 「审批终端包下发」的计划动作值。
+ *
+ * 与 Rust 侧 `wist_control::ACTION_PUSH_APPROVER_PACKAGE` / `wist-gwlinkd` **同值**。
+ * 与 Agent 包下发同构：gwlinkd 取 `wist-approve` 三平台包 → 环回交付网关的
+ * 「审批终端安装包」管理；审批人之后从网关下载。
+ */
+export const APPROVER_PACKAGE_PUSH_ACTION = "push-approver-package";
+
+/**
  * 「知识库包下发」的计划动作值。
  *
  * 与 Rust 侧 `wist_control::ACTION_PUSH_KNOWLEDGE_PACKAGE` / `wist-gwlinkd` **同值**。
