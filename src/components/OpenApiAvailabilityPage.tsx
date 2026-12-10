@@ -5,6 +5,7 @@ import {
   type OpenApiDocument,
   type OpenApiInterface,
   type OpenApiOperation,
+  type OpenApiParameter,
   type OpenApiStatus,
 } from "../api";
 import {
@@ -33,8 +34,10 @@ import styles from "./OpenApiAvailabilityPage.module.css";
  *
  * - **探活**由后端自己做（中心回环打开放面），页面只展示结果；
  * - **接口清单**来自后端 spec（`GET /api/v1/admin/open-api`），页面不维护第二份路径 / 参数；
- * - curl 示例的基地址默认取 `open_public_url`；令牌**不经过浏览器**（示例统一用
- *   `${WCR_TOKEN}`，调用方自己 `read -rs` 灌进去）。
+ * - curl 示例的基地址默认取 `open_public_url`，令牌在示例里统一写成 `${WCR_TOKEN}`（示例要能安全复制）；
+ * - 页内「试一试」用下面那个 token 输入框直接发请求：令牌只活在**本页内存**
+ *   （不写 localStorage、不进 URL、不打日志），刷新即清。为此开放面在 `/api/v1/open/**`
+ *   上答 CORS（center 的 `open_api_cors`）。
  *
  * 注意路径不能叫 `/api-health`：dev / 生产都把 `/api` 前缀反代给中心，页面会被吞成 404。
  */
@@ -85,6 +88,9 @@ export function OpenApiAvailabilityPage() {
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<Section>("probes");
   const [baseUrl, setBaseUrl] = useState(readBaseUrl);
+  // 令牌只留在内存：不落 localStorage、不进 URL、也不打日志（刷新即清）。
+  const [token, setToken] = useState("");
+  const [showToken, setShowToken] = useState(false);
   const [checkedAt, setCheckedAt] = useState<number | null>(null);
   // 只在「打开页面之后」统计：这里不是长期趋势，是现场自查。
   const [samples, setSamples] = useState<{ total: number; ok: number }>({
@@ -240,7 +246,7 @@ export function OpenApiAvailabilityPage() {
             title="接口清单"
             subtitle={
               document
-                ? `接口清单由中心自己输出（OpenAPI ${document.openapi}，v${document.info.version}）：路径与参数跟着代码走，页面不维护第二份。`
+                ? `接口清单由中心自己输出（OpenAPI ${document.openapi}，v${document.info.version}）。`
                 : "接口清单来自后端 GET /api/v1/admin/open-api；拿不到时先看「接口状态」。"
             }
           >
@@ -254,6 +260,27 @@ export function OpenApiAvailabilityPage() {
                   onChange={(event) => updateBaseUrl(event.target.value)}
                 />
               </label>
+              <div className={styles.baseField}>
+                <span className={styles.label}>
+                  API token
+                  <button
+                    type="button"
+                    className={styles.linkButton}
+                    onClick={() => setShowToken((value) => !value)}
+                  >
+                    {showToken ? "隐藏" : "显示"}
+                  </button>
+                </span>
+                <input
+                  className={styles.input}
+                  type={showToken ? "text" : "password"}
+                  value={token}
+                  placeholder="wcr_…（wist-cred 签发，需 api 角色）"
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(event) => setToken(event.target.value)}
+                />
+              </div>
               <div className={styles.metaRow}>
                 <Badge tone={operations.length > 0 ? "blue" : "gray"}>
                   {operations.length > 0
@@ -276,8 +303,10 @@ export function OpenApiAvailabilityPage() {
               <code className={styles.mono}>authorization: Bearer wcr_…</code>
               （由 <code className={styles.mono}>wist-cred</code> 签发），角色{" "}
               <code className={styles.mono}>{data?.required_role ?? "api"}</code>；
-              可见范围由凭据的 <code className={styles.mono}>resources.agents</code> /{" "}
-              <code className={styles.mono}>resources.gateways</code> 决定（两者都空 = 什么都不给）。
+              带该角色即可调全部被调查机器（本期不做按凭据的机器范围限制，
+              <code className={styles.mono}>resources</code> 写了也不生效）。
+              上面那个 token 只活在<b>本页内存</b>（不写 localStorage、不进 URL、不打日志），
+              刷新即清 —— 「试一试」拿它直接请求开放面。
             </p>
 
             {data && !data.base_url ? (
@@ -299,6 +328,7 @@ export function OpenApiAvailabilityPage() {
                     operation={operation}
                     document={document}
                     baseUrl={effectiveBase}
+                    token={token}
                     requiredRole={data?.required_role}
                   />
                 ))}
@@ -312,13 +342,12 @@ export function OpenApiAvailabilityPage() {
             <p className={styles.note}>
               令牌由 <code className={styles.mono}>wist-cred</code> 为第三方签发
               （<code className={styles.mono}>audience = wist-center</code>、
-              <code className={styles.mono}>roles = api</code>，
-              <code className={styles.mono}>resources.agents</code>{" "}
-              限定可调查的机器）。 它<b>不经过本页面</b>：示例统一写成{" "}
+              <code className={styles.mono}>roles = api</code>{" "}
+              即可调全部被调查机器）。下面的<b>调用示例</b>统一写成{" "}
               <code className={styles.mono}>
                 {'"authorization: Bearer ${WCR_TOKEN}"'}
               </code>
-              ， 在自己的终端里先灌进去再跑：
+              ，在自己的终端里先灌进去再跑；页内「试一试」用的是上面那个 token 输入框：
             </p>
 
             <pre className={styles.code}>
@@ -481,6 +510,7 @@ function OperationCard({
   operation,
   document,
   baseUrl,
+  token,
   requiredRole,
 }: {
   path: string;
@@ -488,6 +518,7 @@ function OperationCard({
   operation: OpenApiOperation;
   document: OpenApiDocument;
   baseUrl: string;
+  token: string;
   requiredRole?: string;
 }) {
   const parameters = parameterRows(operation, document);
@@ -516,6 +547,16 @@ function OperationCard({
           <div className={styles.label}>调用示例</div>
           <pre className={styles.code}>{curl}</pre>
         </div>
+
+        <TryItSection
+          path={path}
+          method={method}
+          parameters={parameters}
+          example={example}
+          secured={secured}
+          baseUrl={baseUrl}
+          token={token}
+        />
 
         {parameters.length > 0 ? (
           <div>
@@ -586,5 +627,213 @@ function OperationCard({
         </div>
       </div>
     </details>
+  );
+}
+
+/** 把返回体撑开好看一点；不是 JSON（纯文本 / 空）就原样给。 */
+function prettyBody(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "（空响应体）";
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2);
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * 页内「试一试」：拿上面填的 token 直接请求开放面，把真实状态码与返回体摆在页面上。
+ *
+ * 两个硬约束（都是故意的）：
+ * - **令牌只在浏览器内存**：不写 localStorage / sessionStorage、不进 URL、不打日志；
+ * - **POST 必须勾确认**：那一下会真的往网关下发一条调查命令，不能在页面上被误点。
+ */
+function TryItSection({
+  path,
+  method,
+  parameters,
+  example,
+  secured,
+  baseUrl,
+  token,
+}: {
+  path: string;
+  method: string;
+  parameters: { parameter: OpenApiParameter }[];
+  example?: string | null;
+  secured: boolean;
+  baseUrl: string;
+  token: string;
+}) {
+  const editable = parameters.filter(
+    ({ parameter }) => parameter.in === "path" || parameter.in === "query",
+  );
+  const isPost = method.toLowerCase() === "post";
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [body, setBody] = useState(example ?? "");
+  const [confirmed, setConfirmed] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<{
+    status: number;
+    ms: number;
+    text: string;
+  } | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const missingRequired = editable.some(({ parameter }) => {
+    if (!parameter.required) return false;
+    return !(values[`${parameter.in}:${parameter.name}`] ?? "").trim();
+  });
+  const missingBase = !baseUrl.trim();
+  const needToken = secured && !token.trim();
+  const needConfirm = isPost && !confirmed;
+  const hint = missingBase
+    ? "先填调用基地址（浏览器要能直连它）"
+    : needToken
+      ? "先在上面填 token（需要 api 角色）"
+      : missingRequired
+        ? "先填完必填参数"
+        : needConfirm
+          ? "勾选确认后才能下发"
+          : `${method.toUpperCase()} ${baseUrl}${path}`;
+
+  async function run() {
+    setRunning(true);
+    setFailure(null);
+    setResult(null);
+    try {
+      let target = path;
+      const query = new URLSearchParams();
+      for (const { parameter } of editable) {
+        const value = (values[`${parameter.in}:${parameter.name}`] ?? "").trim();
+        if (!value) continue;
+        if (parameter.in === "path") {
+          target = target.replace(
+            `{${parameter.name}}`,
+            encodeURIComponent(value),
+          );
+        } else {
+          query.set(parameter.name, value);
+        }
+      }
+      const queryString = query.toString();
+      const url = `${baseUrl.trim().replace(/\/+$/, "")}${target}${
+        queryString ? `?${queryString}` : ""
+      }`;
+
+      const headers: Record<string, string> = {};
+      if (secured) headers.authorization = `Bearer ${token.trim()}`;
+      // 先建好 headers 再建 init：靠“先建 init 再改 headers 对象”也能跑，
+      // 但哪天有人改成 `{ ...headers }` 就会静默丢头。
+      let payload: string | undefined;
+      if (isPost) {
+        headers["content-type"] = "application/json";
+        headers["idempotency-key"] = crypto.randomUUID();
+        payload = body;
+      }
+      const init: RequestInit = {
+        method: method.toUpperCase(),
+        headers,
+        body: payload,
+      };
+
+      const started = performance.now();
+      const response = await fetch(url, init);
+      const raw = await response.text();
+      setResult({
+        status: response.status,
+        ms: Math.round(performance.now() - started),
+        text: prettyBody(raw),
+      });
+    } catch (err) {
+      setFailure(
+        `${
+          err instanceof Error ? err.message : String(err)
+        }（浏览器直连不到开放面？把上面基地址填成浏览器可达的地址）`,
+      );
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className={styles.label}>试一试</div>
+      {editable.length > 0 ? (
+        <div className={styles.paramGrid}>
+          {editable.map(({ parameter }) => (
+            <label
+              key={`${parameter.in}:${parameter.name}`}
+              className={styles.baseField}
+            >
+              <span className={styles.label}>
+                {parameter.name}（{parameter.in}）
+                {parameter.required ? " · 必填" : ""}
+              </span>
+              <input
+                className={styles.input}
+                value={values[`${parameter.in}:${parameter.name}`] ?? ""}
+                placeholder={parameter.description ?? ""}
+                spellCheck={false}
+                onChange={(event) =>
+                  setValues((previous) => ({
+                    ...previous,
+                    [`${parameter.in}:${parameter.name}`]: event.target.value,
+                  }))
+                }
+              />
+            </label>
+          ))}
+        </div>
+      ) : null}
+
+      {isPost ? (
+        <>
+          <textarea
+            className={styles.textarea}
+            rows={7}
+            value={body}
+            spellCheck={false}
+            onChange={(event) => setBody(event.target.value)}
+          />
+          <label className={styles.confirm}>
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(event) => setConfirmed(event.target.checked)}
+            />
+            我知道这会向网关真的下发一条调查命令
+          </label>
+        </>
+      ) : null}
+
+      <div className={styles.runRow}>
+        <button
+          type="button"
+          className={styles.button}
+          disabled={running || missingBase || needToken || missingRequired || needConfirm}
+          onClick={() => void run()}
+        >
+          {running ? "执行中…" : "执行"}
+        </button>
+        <span className={styles.configLine}>{hint}</span>
+      </div>
+
+      {failure ? <p className={styles.note}>执行失败：{failure}</p> : null}
+
+      {result ? (
+        <>
+          <div className={styles.runRow}>
+            <span
+              className={result.status < 400 ? styles.resultOk : styles.resultBad}
+            >
+              {result.status}
+            </span>
+            <span className={styles.configLine}>{result.ms} ms</span>
+          </div>
+          <pre className={styles.code}>{result.text}</pre>
+        </>
+      ) : null}
+    </div>
   );
 }

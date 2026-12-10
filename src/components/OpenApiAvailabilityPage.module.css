@@ -166,12 +166,76 @@
   border-color: var(--accent);
 }
 
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .baseRow {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 12px;
   margin-bottom: 14px;
+}
+
+/* 「试一试」的参数区：每个参数一格，自动换行。 */
+.paramGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.confirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.runRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* 状态码：2xx/3xx 一件色，4xx/5xx 另一件色 —— 只看颜色就能判。 */
+.resultOk,
+.resultBad {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.resultOk {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.resultBad {
+  background: var(--crit-soft);
+  color: var(--crit);
 }
 
 .baseField {
