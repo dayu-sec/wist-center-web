@@ -3771,3 +3771,39 @@ export interface OpenApiStatus {
 export async function fetchOpenApiStatus(): Promise<OpenApiStatus> {
   return requestJson<OpenApiStatus>("/api/v1/admin/open-api");
 }
+
+/** 「执行自检」的一条结果：期望码 / 实际码 / 是否成立 / 返回体。 */
+export interface OpenApiExeCheck {
+  id: string;
+  label: string;
+  method?: string;
+  path?: string;
+  expect?: number;
+  http_status?: number | null;
+  /** `null` = 这条被跳过了（例如库里没有可用样机）。 */
+  ok?: boolean | null;
+  latency_ms?: number;
+  detail?: string;
+  body?: unknown;
+}
+
+export interface OpenApiExeReport {
+  checked_at_ms: number;
+  listen_addr: string | null;
+  base_url: string | null;
+  required_role: string;
+  results: OpenApiExeCheck[];
+}
+
+/**
+ * 拿第三方的 `api` 令牌，让**中心**在本机回环真调一次。
+ *
+ * 不是浏览器直连开放面：开放面绑内网 IP + 独立端口，员工电脑连不到；
+ * 中心只收令牌，调哪几条写死在中心里（所以它不是通用代理）。
+ */
+export async function runOpenApiExe(token: string): Promise<OpenApiExeReport> {
+  return requestJson<OpenApiExeReport>("/api/v1/admin/open-api/exe", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   fetchOpenApiStatus,
+  runOpenApiExe,
   type OpenApiDocument,
+  type OpenApiExeReport,
   type OpenApiInterface,
   type OpenApiOperation,
-  type OpenApiParameter,
   type OpenApiStatus,
 } from "../api";
 import {
@@ -35,9 +36,9 @@ import styles from "./OpenApiAvailabilityPage.module.css";
  * - **探活**由后端自己做（中心回环打开放面），页面只展示结果；
  * - **接口清单**来自后端 spec（`GET /api/v1/admin/open-api`），页面不维护第二份路径 / 参数；
  * - curl 示例的基地址默认取 `open_public_url`，令牌在示例里统一写成 `${WCR_TOKEN}`（示例要能安全复制）；
- * - 页内「试一试」用下面那个 token 输入框直接发请求：令牌只活在**本页内存**
- *   （不写 localStorage、不进 URL、不打日志），刷新即清。为此开放面在 `/api/v1/open/**`
- *   上答 CORS（center 的 `open_api_cors`）。
+ * - 页内「执行自检」用下面那个 token 输入框：令牌只活在**本页内存**
+ *   （不写 localStorage、不进 URL、不打日志），刷新即清；请求由**中心在本机回环**发出
+ *   （`POST /api/v1/admin/open-api/exe`），浏览器不直连开放面 —— 员工电脑到不了 3104。
  *
  * 注意路径不能叫 `/api-health`：dev / 生产都把 `/api` 前缀反代给中心，页面会被吞成 404。
  */
@@ -306,8 +307,10 @@ export function OpenApiAvailabilityPage() {
               带该角色即可调全部被调查机器（本期不做按凭据的机器范围限制，
               <code className={styles.mono}>resources</code> 写了也不生效）。
               上面那个 token 只活在<b>本页内存</b>（不写 localStorage、不进 URL、不打日志），
-              刷新即清 —— 「试一试」拿它直接请求开放面。
+              刷新即清 —— 「执行自检」把它交给中心，由中心在本机回环调用开放面。
             </p>
+
+            <SelfCheck token={token} />
 
             {data && !data.base_url ? (
               <p className={styles.note}>
@@ -328,7 +331,6 @@ export function OpenApiAvailabilityPage() {
                     operation={operation}
                     document={document}
                     baseUrl={effectiveBase}
-                    token={token}
                     requiredRole={data?.required_role}
                   />
                 ))}
@@ -347,7 +349,7 @@ export function OpenApiAvailabilityPage() {
               <code className={styles.mono}>
                 {'"authorization: Bearer ${WCR_TOKEN}"'}
               </code>
-              ，在自己的终端里先灌进去再跑；页内「试一试」用的是上面那个 token 输入框：
+              ，在自己的终端里先灌进去再跑；页内「执行自检」用的是上面那个 token 输入框：
             </p>
 
             <pre className={styles.code}>
@@ -510,7 +512,6 @@ function OperationCard({
   operation,
   document,
   baseUrl,
-  token,
   requiredRole,
 }: {
   path: string;
@@ -518,7 +519,6 @@ function OperationCard({
   operation: OpenApiOperation;
   document: OpenApiDocument;
   baseUrl: string;
-  token: string;
   requiredRole?: string;
 }) {
   const parameters = parameterRows(operation, document);
@@ -547,16 +547,6 @@ function OperationCard({
           <div className={styles.label}>调用示例</div>
           <pre className={styles.code}>{curl}</pre>
         </div>
-
-        <TryItSection
-          path={path}
-          method={method}
-          parameters={parameters}
-          example={example}
-          secured={secured}
-          baseUrl={baseUrl}
-          token={token}
-        />
 
         {parameters.length > 0 ? (
           <div>
@@ -630,127 +620,26 @@ function OperationCard({
   );
 }
 
-/** 把返回体撑开好看一点；不是 JSON（纯文本 / 空）就原样给。 */
-function prettyBody(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "（空响应体）";
-  try {
-    return JSON.stringify(JSON.parse(trimmed), null, 2);
-  } catch {
-    return trimmed;
-  }
-}
-
 /**
- * 页内「试一试」：拿上面填的 token 直接请求开放面，把真实状态码与返回体摆在页面上。
+ * 「执行自检」：把令牌交给**中心**，由中心在本机回环调用开放面，把四条结果摆回页面。
  *
- * 两个硬约束（都是故意的）：
- * - **令牌只在浏览器内存**：不写 localStorage / sessionStorage、不进 URL、不打日志；
- * - **POST 必须勾确认**：那一下会真的往网关下发一条调查命令，不能在页面上被误点。
+ * 为什么不是浏览器直连：开放面绑内网 IP + 独立端口（3104），员工电脑连不到；
+ * 中心只收令牌，调哪几条写死在中心里（所以它不是通用代理，也不存在"用你的 token 打任意路径"）。
+ * 令牌只存在本组件外部传进来的 state 里：不写 storage、不进 URL、不打日志。
  */
-function TryItSection({
-  path,
-  method,
-  parameters,
-  example,
-  secured,
-  baseUrl,
-  token,
-}: {
-  path: string;
-  method: string;
-  parameters: { parameter: OpenApiParameter }[];
-  example?: string | null;
-  secured: boolean;
-  baseUrl: string;
-  token: string;
-}) {
-  const editable = parameters.filter(
-    ({ parameter }) => parameter.in === "path" || parameter.in === "query",
-  );
-  const isPost = method.toLowerCase() === "post";
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [body, setBody] = useState(example ?? "");
-  const [confirmed, setConfirmed] = useState(false);
+function SelfCheck({ token }: { token: string }) {
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<{
-    status: number;
-    ms: number;
-    text: string;
-  } | null>(null);
+  const [report, setReport] = useState<OpenApiExeReport | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-
-  const missingRequired = editable.some(({ parameter }) => {
-    if (!parameter.required) return false;
-    return !(values[`${parameter.in}:${parameter.name}`] ?? "").trim();
-  });
-  const missingBase = !baseUrl.trim();
-  const needToken = secured && !token.trim();
-  const needConfirm = isPost && !confirmed;
-  const hint = missingBase
-    ? "先填调用基地址（浏览器要能直连它）"
-    : needToken
-      ? "先在上面填 token（需要 api 角色）"
-      : missingRequired
-        ? "先填完必填参数"
-        : needConfirm
-          ? "勾选确认后才能下发"
-          : `${method.toUpperCase()} ${baseUrl}${path}`;
+  const ready = token.trim().length > 0;
 
   async function run() {
     setRunning(true);
     setFailure(null);
-    setResult(null);
     try {
-      let target = path;
-      const query = new URLSearchParams();
-      for (const { parameter } of editable) {
-        const value = (values[`${parameter.in}:${parameter.name}`] ?? "").trim();
-        if (!value) continue;
-        if (parameter.in === "path") {
-          target = target.replace(
-            `{${parameter.name}}`,
-            encodeURIComponent(value),
-          );
-        } else {
-          query.set(parameter.name, value);
-        }
-      }
-      const queryString = query.toString();
-      const url = `${baseUrl.trim().replace(/\/+$/, "")}${target}${
-        queryString ? `?${queryString}` : ""
-      }`;
-
-      const headers: Record<string, string> = {};
-      if (secured) headers.authorization = `Bearer ${token.trim()}`;
-      // 先建好 headers 再建 init：靠“先建 init 再改 headers 对象”也能跑，
-      // 但哪天有人改成 `{ ...headers }` 就会静默丢头。
-      let payload: string | undefined;
-      if (isPost) {
-        headers["content-type"] = "application/json";
-        headers["idempotency-key"] = crypto.randomUUID();
-        payload = body;
-      }
-      const init: RequestInit = {
-        method: method.toUpperCase(),
-        headers,
-        body: payload,
-      };
-
-      const started = performance.now();
-      const response = await fetch(url, init);
-      const raw = await response.text();
-      setResult({
-        status: response.status,
-        ms: Math.round(performance.now() - started),
-        text: prettyBody(raw),
-      });
+      setReport(await runOpenApiExe(token.trim()));
     } catch (err) {
-      setFailure(
-        `${
-          err instanceof Error ? err.message : String(err)
-        }（浏览器直连不到开放面？把上面基地址填成浏览器可达的地址）`,
-      );
+      setFailure(err instanceof Error ? err.message : String(err));
     } finally {
       setRunning(false);
     }
@@ -758,81 +647,79 @@ function TryItSection({
 
   return (
     <div>
-      <div className={styles.label}>试一试</div>
-      {editable.length > 0 ? (
-        <div className={styles.paramGrid}>
-          {editable.map(({ parameter }) => (
-            <label
-              key={`${parameter.in}:${parameter.name}`}
-              className={styles.baseField}
-            >
-              <span className={styles.label}>
-                {parameter.name}（{parameter.in}）
-                {parameter.required ? " · 必填" : ""}
-              </span>
-              <input
-                className={styles.input}
-                value={values[`${parameter.in}:${parameter.name}`] ?? ""}
-                placeholder={parameter.description ?? ""}
-                spellCheck={false}
-                onChange={(event) =>
-                  setValues((previous) => ({
-                    ...previous,
-                    [`${parameter.in}:${parameter.name}`]: event.target.value,
-                  }))
-                }
-              />
-            </label>
-          ))}
-        </div>
-      ) : null}
-
-      {isPost ? (
-        <>
-          <textarea
-            className={styles.textarea}
-            rows={7}
-            value={body}
-            spellCheck={false}
-            onChange={(event) => setBody(event.target.value)}
-          />
-          <label className={styles.confirm}>
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(event) => setConfirmed(event.target.checked)}
-            />
-            我知道这会向网关真的下发一条调查命令
-          </label>
-        </>
-      ) : null}
-
       <div className={styles.runRow}>
         <button
           type="button"
           className={styles.button}
-          disabled={running || missingBase || needToken || missingRequired || needConfirm}
+          disabled={running || !ready}
           onClick={() => void run()}
         >
-          {running ? "执行中…" : "执行"}
+          {running ? "执行中…" : "执行自检"}
         </button>
-        <span className={styles.configLine}>{hint}</span>
+        <span className={styles.configLine}>
+          {ready
+            ? "由中心在本机回环调用开放面（浏览器不直连 3104）"
+            : "先在上面填 token（需要 api 角色）"}
+        </span>
       </div>
 
-      {failure ? <p className={styles.note}>执行失败：{failure}</p> : null}
+      {failure ? <p className={styles.note}>自检失败：{failure}</p> : null}
 
-      {result ? (
-        <>
-          <div className={styles.runRow}>
-            <span
-              className={result.status < 400 ? styles.resultOk : styles.resultBad}
-            >
-              {result.status}
-            </span>
-            <span className={styles.configLine}>{result.ms} ms</span>
-          </div>
-          <pre className={styles.code}>{result.text}</pre>
-        </>
+      {report ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>检查</th>
+                <th>方法 / 路径</th>
+                <th>期望</th>
+                <th>实际</th>
+                <th>耗时</th>
+                <th>返回体</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.results.map((item) => (
+                <tr key={item.id}>
+                  <td>
+                    <code className={styles.mono}>{item.id}</code>
+                    <div className={styles.meta}>{item.label}</div>
+                  </td>
+                  <td className={styles.meta}>
+                    {item.method ?? "—"} {item.path ?? ""}
+                  </td>
+                  <td>{item.expect ?? "—"}</td>
+                  <td>
+                    <span
+                      className={
+                        item.ok === true
+                          ? styles.resultOk
+                          : item.ok === false
+                            ? styles.resultBad
+                            : styles.meta
+                      }
+                    >
+                      {item.http_status ?? "跳过"}
+                    </span>
+                  </td>
+                  <td>{item.latency_ms != null ? `${item.latency_ms} ms` : "—"}</td>
+                  <td className={styles.meta}>
+                    {item.body == null ? (
+                      (item.detail ?? "—")
+                    ) : (
+                      <details>
+                        <summary>{item.detail ?? "查看返回体"}</summary>
+                        <pre className={styles.code}>
+                          {JSON.stringify(item.body, null, 2)}
+                        </pre>
+                      </details>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : null}
     </div>
   );
