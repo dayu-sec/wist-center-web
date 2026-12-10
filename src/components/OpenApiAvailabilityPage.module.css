@@ -344,6 +344,21 @@
   word-break: break-all;
 }
 
+/* 探活地址是**本机回环**：加个标签，别让 `127.0.0.1` 看起来像对外接入地址。 */
+.loopbackTag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text-4);
+  font-family: var(--font);
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
 .meta {
   color: var(--text-4);
   font-size: 11.5px;

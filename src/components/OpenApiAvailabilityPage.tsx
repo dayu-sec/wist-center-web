@@ -128,6 +128,13 @@ export function OpenApiAvailabilityPage() {
   const operations = useMemo(() => operationsOf(document), [document]);
   const effectiveBase = baseUrl.trim() || data?.base_url || "";
 
+  // 中心已经知道开放面的对外地址（`open_public_url`）就直接填上：示例里的地址得是**真地址**，
+  // 不能只当占位符 —— 现场剪贴一行就要能跑。本地存过的一律以本地为准。
+  useEffect(() => {
+    if (!data?.base_url) return;
+    setBaseUrl((current) => (current.trim() ? current : (data.base_url ?? "")));
+  }, [data?.base_url]);
+
   function updateBaseUrl(value: string) {
     setBaseUrl(value);
     try {
@@ -255,7 +262,7 @@ export function OpenApiAvailabilityPage() {
                 </Badge>
                 {data ? (
                   <span className={styles.configLine}>
-                    角色{" "}
+                    令牌角色{" "}
                     <code className={styles.mono}>{data.required_role}</code>
                     <span className={styles.dot}>·</span>
                     凭据服务 {data.credentials_enabled ? "已启用" : "未启用"}
@@ -263,6 +270,24 @@ export function OpenApiAvailabilityPage() {
                 ) : null}
               </div>
             </div>
+
+            <p className={styles.note}>
+              调用鉴权：<code className={styles.mono}>/api/v1/open/**</code> 全部需要{" "}
+              <code className={styles.mono}>authorization: Bearer wcr_…</code>
+              （由 <code className={styles.mono}>wist-cred</code> 签发），角色{" "}
+              <code className={styles.mono}>{data?.required_role ?? "api"}</code>；
+              可见范围由凭据的 <code className={styles.mono}>resources.agents</code> /{" "}
+              <code className={styles.mono}>resources.gateways</code> 决定（两者都空 = 什么都不给）。
+            </p>
+
+            {data && !data.base_url ? (
+              <p className={styles.note}>
+                开放面还没有对外地址 —— 配{" "}
+                <code className={styles.mono}>CENTER_OPEN_DOMAIN</code>（只给域名，按端口派生）或{" "}
+                <code className={styles.mono}>CENTER_OPEN_PUBLIC_URL</code>{" "}
+                （显式覆盖，走 NAT / 负载均衡时用）后重启中心，它就会自动填到这里，示例即可直接复制。
+              </p>
+            ) : null}
 
             {operations.length > 0 && document ? (
               <div className={styles.apiList}>
@@ -274,6 +299,7 @@ export function OpenApiAvailabilityPage() {
                     operation={operation}
                     document={document}
                     baseUrl={effectiveBase}
+                    requiredRole={data?.required_role}
                   />
                 ))}
               </div>
@@ -286,7 +312,7 @@ export function OpenApiAvailabilityPage() {
             <p className={styles.note}>
               令牌由 <code className={styles.mono}>wist-cred</code> 为第三方签发
               （<code className={styles.mono}>audience = wist-center</code>、
-              <code className={styles.mono}>roles = investigation:run</code>，
+              <code className={styles.mono}>roles = api</code>，
               <code className={styles.mono}>resources.agents</code>{" "}
               限定可调查的机器）。 它<b>不经过本页面</b>：示例统一写成{" "}
               <code className={styles.mono}>
@@ -416,7 +442,17 @@ function ProbeSection({
                   <tr key={probe.id}>
                     <td>
                       <div className={styles.probeLabel}>{probe.label}</div>
-                      <div className={styles.probeUrl}>{probe.url}</div>
+                      {/* 探活是**本机回环**打出去的：这个地址既不是对外地址，也不代表第三方能用。
+                          不标注的话，`127.0.0.1` 很容易被读成我们给的接入地址。 */}
+                      <div className={styles.probeUrl}>
+                        <span
+                          className={styles.loopbackTag}
+                          title="中心从本机回环探活（listener / 路由 / TLS 握手），不代表对外地址"
+                        >
+                          本机回环
+                        </span>
+                        {probe.url}
+                      </div>
                     </td>
                     <td className={styles.meta}>{probe.covers ?? "—"}</td>
                     <td>
@@ -445,12 +481,14 @@ function OperationCard({
   operation,
   document,
   baseUrl,
+  requiredRole,
 }: {
   path: string;
   method: string;
   operation: OpenApiOperation;
   document: OpenApiDocument;
   baseUrl: string;
+  requiredRole?: string;
 }) {
   const parameters = parameterRows(operation, document);
   const media = operation.requestBody?.content?.["application/json"];
@@ -467,7 +505,11 @@ function OperationCard({
         {operation.summary ? (
           <span className={styles.opSummary}>{operation.summary}</span>
         ) : null}
-        {secured ? <span className={styles.lock}>需要令牌</span> : null}
+        {secured ? (
+          <span className={styles.lock}>
+            需要令牌{requiredRole ? ` · 角色 ${requiredRole}` : ""}
+          </span>
+        ) : null}
       </summary>
       <div className={styles.operationBody}>
         <div>

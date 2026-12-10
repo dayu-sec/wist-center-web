@@ -5,6 +5,23 @@
 
 > 说明：0.1.3 之前未单独维护本文件；自 0.1.3 起记录。
 
+## [0.34.1-alpha] - 2026-12-10
+
+**接口可用性页：角色说明跟随中心改名，探活地址标注「本机回环」。**
+
+### 变更
+
+- 「接口可用性」页的探活地址加了「本机回环」标签：`https://127.0.0.1:3104/...` 是中心自己
+  回环探活（listener / 路由 / TLS 握手），既不是对外地址，也不代表第三方能用。
+
+- 「接口可用性」页的开放面角色说明跟随中心改为 `roles = api`（旧名 `investigation:run`
+  在兼容期仍被中心接受）。
+- 页面直接说明「要什么令牌」：`/api/v1/open/**` 全部需要
+  `authorization: Bearer wcr_…`（wist-cred 签发）、角色取中心的 `required_role`，
+  可见范围由凭据的 `resources.agents` / `resources.gateways` 决定；每个接口的徽标同时标出角色。
+- 调用基地址不再只当占位符：中心给了 `open_public_url` 就自动填进输入框，curl 示例直接能用；
+  没给时明确提示缺的是 `CENTER_OPEN_DOMAIN` / `CENTER_OPEN_PUBLIC_URL`（地址可先行声明，开不开面由 `CENTER_OPEN_ADDR` 决定）。
+
 ## [0.34.0-alpha] - 2026-12-06
 
 ### 新增（审批终端包下发）
