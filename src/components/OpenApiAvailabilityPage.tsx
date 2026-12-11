@@ -35,25 +35,17 @@ import styles from "./OpenApiAvailabilityPage.module.css";
  *
  * - **探活**由后端自己做（中心回环打开放面），页面只展示结果；
  * - **接口清单**来自后端 spec（`GET /api/v1/admin/open-api`），页面不维护第二份路径 / 参数；
- * - curl 示例的基地址默认取 `open_public_url`，令牌在示例里统一写成 `${WCR_TOKEN}`（示例要能安全复制）；
+ * - curl 示例的基地址直接用中心配置的 `open_public_url`（页面不提供手填入口）；
+ *   令牌在示例里统一写成 `${WCR_TOKEN}`（示例要能安全复制）；
  * - 页内「执行自检」用下面那个 token 输入框：令牌只活在**本页内存**
  *   （不写 localStorage、不进 URL、不打日志），刷新即清；请求由**中心在本机回环**发出
  *   （`POST /api/v1/admin/open-api/exe`），浏览器不直连开放面 —— 员工电脑到不了 3104。
  *
  * 注意路径不能叫 `/api-health`：dev / 生产都把 `/api` 前缀反代给中心，页面会被吞成 404。
  */
-const BASE_URL_KEY = "warpInsightCenterOpenApiBase";
 const REFRESH_MS = 30_000;
 
 type Section = "probes" | "api";
-
-function readBaseUrl(): string {
-  try {
-    return window.localStorage.getItem(BASE_URL_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
 
 function probeTone(probe: OpenApiInterface): BadgeTone {
   if (probe.status === "ok") return "green";
@@ -88,7 +80,6 @@ export function OpenApiAvailabilityPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<Section>("probes");
-  const [baseUrl, setBaseUrl] = useState(readBaseUrl);
   // 令牌只留在内存：不落 localStorage、不进 URL、也不打日志（刷新即清）。
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(false);
@@ -133,23 +124,8 @@ export function OpenApiAvailabilityPage() {
 
   const document: OpenApiDocument | null = data?.openapi ?? null;
   const operations = useMemo(() => operationsOf(document), [document]);
-  const effectiveBase = baseUrl.trim() || data?.base_url || "";
-
-  // 中心已经知道开放面的对外地址（`open_public_url`）就直接填上：示例里的地址得是**真地址**，
-  // 不能只当占位符 —— 现场剪贴一行就要能跑。本地存过的一律以本地为准。
-  useEffect(() => {
-    if (!data?.base_url) return;
-    setBaseUrl((current) => (current.trim() ? current : (data.base_url ?? "")));
-  }, [data?.base_url]);
-
-  function updateBaseUrl(value: string) {
-    setBaseUrl(value);
-    try {
-      window.localStorage.setItem(BASE_URL_KEY, value);
-    } catch {
-      // 存不下就只在本页生效。
-    }
-  }
+  // 基地址只认中心自报的 `open_public_url`：不对就先去改中心配置，页面不制造第二份地址。
+  const baseUrl = data?.base_url ?? "";
 
   const okProbes =
     data?.interfaces.filter((probe) => probe.status === "ok").length ?? 0;
@@ -252,15 +228,6 @@ export function OpenApiAvailabilityPage() {
             }
           >
             <div className={styles.baseRow}>
-              <label className={styles.baseField}>
-                <span className={styles.label}>调用基地址（curl 示例用）</span>
-                <input
-                  className={styles.input}
-                  value={baseUrl}
-                  placeholder={data?.base_url ?? "https://<开放面地址>"}
-                  onChange={(event) => updateBaseUrl(event.target.value)}
-                />
-              </label>
               <div className={styles.baseField}>
                 <span className={styles.label}>
                   API token
@@ -317,7 +284,7 @@ export function OpenApiAvailabilityPage() {
                 开放面还没有对外地址 —— 配{" "}
                 <code className={styles.mono}>CENTER_OPEN_DOMAIN</code>（只给域名，按端口派生）或{" "}
                 <code className={styles.mono}>CENTER_OPEN_PUBLIC_URL</code>{" "}
-                （显式覆盖，走 NAT / 负载均衡时用）后重启中心，它就会自动填到这里，示例即可直接复制。
+                （显式覆盖，走 NAT / 负载均衡时用）后重启中心，curl 示例里就会带上真实地址。
               </p>
             ) : null}
 
@@ -330,7 +297,7 @@ export function OpenApiAvailabilityPage() {
                     method={method}
                     operation={operation}
                     document={document}
-                    baseUrl={effectiveBase}
+                    baseUrl={baseUrl}
                     requiredRole={data?.required_role}
                   />
                 ))}
