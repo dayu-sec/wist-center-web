@@ -3742,7 +3742,12 @@ export interface OpenApiDocument {
 }
 
 export type OpenApiInterfaceStatus =
-  "ok" | "unavailable" | "not_configured" | (string & {});
+  | "ok"
+  | "warning"
+  | "unavailable"
+  | "not_configured"
+  | "not_verified"
+  | (string & {});
 
 /** 一条探活结果。`not_configured` 是「未启用」，不是故障。 */
 export interface OpenApiInterface {

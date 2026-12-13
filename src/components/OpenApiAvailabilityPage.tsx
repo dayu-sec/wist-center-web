@@ -49,13 +49,18 @@ type Section = "probes" | "api";
 
 function probeTone(probe: OpenApiInterface): BadgeTone {
   if (probe.status === "ok") return "green";
-  if (probe.status === "not_configured") return "gray";
+  if (probe.status === "warning") return "amber";
+  if (probe.status === "not_configured" || probe.status === "not_verified") {
+    return "gray";
+  }
   return "red";
 }
 
 function probeLabel(probe: OpenApiInterface): string {
   if (probe.status === "ok") return "可用";
-  if (probe.status === "not_configured") return "未启用";
+  if (probe.status === "warning") return "将到期";
+  if (probe.status === "not_verified") return "未验证";
+  if (probe.status === "not_configured") return "未配置";
   return "不可用";
 }
 
@@ -365,7 +370,7 @@ function ProbeSection({
   return (
     <SectionCard
       title="接口状态"
-      subtitle="探活由中心自己回环发起（外部系统可能连不到开放面，中心一定连得到本机 listener）。"
+      subtitle="前两条由中心回环探活；TLS 那条按对外主机名校验证书（连接仍由中心在本机发起，不依赖浏览器直连）。"
     >
       {probeCount === 0 ? (
         <div className={styles.emptyState}>
@@ -440,14 +445,18 @@ function ProbeSection({
                   <tr key={probe.id}>
                     <td>
                       <div className={styles.probeLabel}>{probe.label}</div>
-                      {/* 探活是**本机回环**打出去的：这个地址既不是对外地址，也不代表第三方能用。
-                          不标注的话，`127.0.0.1` 很容易被读成我们给的接入地址。 */}
+                      {/* 前两条是**本机回环**打出去的：地址既不是对外地址，也不代表第三方能用。
+                          TLS 那条按对外主机名校验证书（连接仍由中心发起），标成「对外地址」。 */}
                       <div className={styles.probeUrl}>
                         <span
                           className={styles.loopbackTag}
-                          title="中心从本机回环探活（listener / 路由 / TLS 握手），不代表对外地址"
+                          title={
+                            probe.id === "open_tls"
+                              ? "按对外主机名校验证书；连接仍由中心在本机发起"
+                              : "中心从本机回环探活（listener / 路由 / TLS 握手），不代表对外地址"
+                          }
                         >
-                          本机回环
+                          {probe.id === "open_tls" ? "对外地址" : "本机回环"}
                         </span>
                         {probe.url}
                       </div>
@@ -588,7 +597,7 @@ function OperationCard({
 }
 
 /**
- * 「执行自检」：把令牌交给**中心**，由中心在本机回环调用开放面，把四条结果摆回页面。
+ * 「执行自检」：把令牌交给**中心**，由中心在本机回环调用开放面，把六条结果摆回页面。
  *
  * 为什么不是浏览器直连：开放面绑内网 IP + 独立端口（3104），员工电脑连不到；
  * 中心只收令牌，调哪几条写死在中心里（所以它不是通用代理，也不存在"用你的 token 打任意路径"）。
