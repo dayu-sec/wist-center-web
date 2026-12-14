@@ -234,6 +234,17 @@ export function OpenApiAvailabilityPage() {
           >
             <div className={styles.baseRow}>
               <div className={styles.baseField}>
+                <span className={styles.label}>调用基地址（curl 示例用）</span>
+                <input
+                  className={`${styles.input} ${styles.inputReadonly}`}
+                  value={baseUrl}
+                  readOnly
+                  aria-readonly="true"
+                  placeholder="未配置 server.open_public_url"
+                  title="来自中心配置的 open_public_url；页面不可修改"
+                />
+              </div>
+              <div className={styles.baseField}>
                 <span className={styles.label}>
                   API token
                   <button
@@ -282,7 +293,10 @@ export function OpenApiAvailabilityPage() {
               刷新即清 —— 「执行自检」把它交给中心，由中心在本机回环调用开放面。
             </p>
 
-            <SelfCheck token={token} />
+            <SelfCheck
+              token={token}
+              enabled={data ? data.enabled : null}
+            />
 
             {data && !data.base_url ? (
               <p className={styles.note}>
@@ -596,6 +610,18 @@ function OperationCard({
   );
 }
 
+/** 从自检返回体里取错误码 / 消息：401 这类失败要直接可读，而不是藏在折叠里。 */
+function bodyError(body: unknown): { code?: string; message?: string } | null {
+  if (!body || typeof body !== "object") return null;
+  const error = (body as { error?: unknown }).error;
+  if (!error || typeof error !== "object") return null;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return {
+    code: typeof code === "string" ? code : undefined,
+    message: typeof message === "string" ? message : undefined,
+  };
+}
+
 /**
  * 「执行自检」：把令牌交给**中心**，由中心在本机回环调用开放面，把六条结果摆回页面。
  *
@@ -603,11 +629,26 @@ function OperationCard({
  * 中心只收令牌，调哪几条写死在中心里（所以它不是通用代理，也不存在"用你的 token 打任意路径"）。
  * 令牌只存在本组件外部传进来的 state 里：不写 storage、不进 URL、不打日志。
  */
-function SelfCheck({ token }: { token: string }) {
+function SelfCheck({
+  token,
+  enabled,
+}: {
+  token: string;
+  enabled: boolean | null;
+}) {
   const [running, setRunning] = useState(false);
   const [report, setReport] = useState<OpenApiExeReport | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const ready = token.trim().length > 0;
+  // 开放面没起（server.open_addr 为空）时，中心侧那条回环调用必然 503；
+  // 按钮直接置灰并说明原因，别让人点了才看到一个像故障的状态码。
+  // null = 状态还没读回来：同样不让人点，但不说「未启用」。
+  const canRun = enabled === true && ready;
+  const authenticated =
+    report?.results.filter((item) => item.expect !== 401 && item.ok !== null) ?? [];
+  const unauthorized = authenticated.filter((item) => item.http_status === 401);
+  const tokenRejected =
+    authenticated.length > 0 && unauthorized.length === authenticated.length;
 
   async function run() {
     setRunning(true);
@@ -627,19 +668,44 @@ function SelfCheck({ token }: { token: string }) {
         <button
           type="button"
           className={styles.button}
-          disabled={running || !ready}
+          disabled={running || !canRun}
+          title={
+            enabled === false ? "开放面未启用（server.open_addr 为空）" : undefined
+          }
           onClick={() => void run()}
         >
           {running ? "执行中…" : "执行自检"}
         </button>
         <span className={styles.configLine}>
-          {ready
-            ? "由中心在本机回环调用开放面（浏览器不直连 3104）"
-            : "先在上面填 token（需要 api 角色）"}
+          {enabled === null
+            ? "正在读取开放面状态…"
+            : !enabled
+              ? "开放面未启用：中心没有回环 listener，自检不可用"
+              : ready
+                ? "由中心在本机回环调用开放面（浏览器不直连 3104）"
+                : "先在上面填 token（需要 api 角色）"}
         </span>
       </div>
 
+      {enabled === false ? (
+        <p className={styles.note}>
+          开放面未启用（<code className={styles.mono}>server.open_addr</code> 为空），
+          自检不可用。先在现场 values 里配
+          <code className={styles.mono}>CENTER_OPEN_ADDR</code>，或运行
+          <code className={styles.mono}>scripts/enable-open-face.sh</code>
+          完成 cred 接入与开面，再重启中心。
+        </p>
+      ) : null}
+
       {failure ? <p className={styles.note}>自检失败：{failure}</p> : null}
+
+      {report && tokenRejected ? (
+        <p className={styles.note}>
+          令牌没有通过鉴权：带令牌的检查全部返回 401。请确认 token 完整、未过期 / 未撤销，
+          并且带 <code className={styles.mono}>api</code> 角色（audience = wist-center）。
+          下面「返回体」里有具体错误码。
+        </p>
+      ) : null}
 
       {report ? (
         <div className={styles.tableWrap}>
@@ -680,16 +746,25 @@ function SelfCheck({ token }: { token: string }) {
                   </td>
                   <td>{item.latency_ms != null ? `${item.latency_ms} ms` : "—"}</td>
                   <td className={styles.meta}>
-                    {item.body == null ? (
-                      (item.detail ?? "—")
-                    ) : (
+                    <div>{item.detail ?? "—"}</div>
+                    {(() => {
+                      const error = bodyError(item.body);
+                      if (!error?.code) return null;
+                      return (
+                        <div className={styles.resultBad}>
+                          错误码 {error.code}
+                          {error.message ? `：${error.message}` : ""}
+                        </div>
+                      );
+                    })()}
+                    {item.body != null ? (
                       <details>
-                        <summary>{item.detail ?? "查看返回体"}</summary>
+                        <summary>查看原始返回体</summary>
                         <pre className={styles.code}>
                           {JSON.stringify(item.body, null, 2)}
                         </pre>
                       </details>
-                    )}
+                    ) : null}
                   </td>
                 </tr>
               ))}
