@@ -5,6 +5,27 @@
 
 > 说明：0.1.3 之前未单独维护本文件；自 0.1.3 起记录。
 
+## [0.36.0-alpha] - 2026-12-16
+
+**安装包录入：自动探测支持 Hub 优先链。**
+
+### 变更
+
+- 来源页签新增 **wist-hub**（配置了 `[packages.hub]` 时显示），支持「手动指定版本」
+  时向中心查询该版本（`POST /api/v1/admin/hub/resolve`）并自动填充下载地址 / shasum / 平台；
+  未手动选源时，自动探测仍由中心按 wist-hub → GitHub → COS 优先链探测并按实际来源切换页签。
+- 产物地址使用 wist-hub 接口返回的下载地址（`url`），不再展示 `/open/v1/download/...` 接口地址。
+- wist-hub 来源增加 **target** 页签选择（`txc-cn` / `txc-hk` / `ali-cn` / `ali-hk` / `aws-cn` / `aws-hk`），
+  自动探测与手动指定版本都会带上所选 target；wist-hub 页签置于首位并默认选中。
+- 所选组件 / 版本 / target 在 wist-hub 上没有可用包时显示为空表单（不报错、不自动展开版本输入）；
+  wist-hub 在「已是最新」时也返回下载地址并自动填入表单。
+- **wist-agentd 改为四平台录入**：增加 `x86_64-pc-windows-msvc`（Windows x86_64 zip 制品），
+  多平台提示 / 提交按钮按实际平台数生成。
+- wist-hub 来源出错时不再自动展开「手动填版本」输入框（仍可点「手动指定版本」）。
+- `PackageLatestView.source` 类型扩展为 `"hub" | "github" | "cos"`；
+  `fetchPackageSources()` 改为返回 `{ sources, hub }`（带 `hub.baseUrl`，不含 token）。
+- CI：发布镜像不再双推腾讯云 TCR，`release.yml` 只推送 ghcr.io。
+
 ## [0.35.1-alpha] - 2026-12-14
 
 **接口可用性页：自检失败时行内显示错误码。**
