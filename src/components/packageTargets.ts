@@ -1,12 +1,12 @@
 import type { PackageTarget, PlatformSlot } from "./PackagePanel";
 
 /**
- * 多平台组件的平台槽位：一次录入必须三平台齐备。
+ * 多平台组件的平台槽位：一次录入必须各平台齐备。
  * `id` 为**完整 target-triple**（gnu / musl 算不同平台），与后端按包文件名解析出的一致。
  *
- * wist-agentd / wist-approve / galaxy-ops / galaxy-flow / wist-gwlinkd 共用这一组 —— agentd 的发布矩阵与
- * 网关侧 `wist-gateway` `install_package.rs` 的 `PLATFORM_*` 常量（macOS-ARM + Linux x86_64 / ARM64 的 musl 版）
- * 是同一份口径：网关按平台分别托管/取件；gwlinkd 是宿主侧常驻，也按宿主平台取件。
+ * wist-approve / galaxy-ops / galaxy-flow / wist-gwlinkd 共用三平台组；wist-agentd 额外有 Windows。
+ * 网关侧 `wist-gateway` `install_package.rs` 的 `PLATFORM_*` 常量是同一份口径：
+ * 网关按平台分别托管/取件；gwlinkd 是宿主侧常驻，也按宿主平台取件。
  */
 const THREE_PLATFORMS: PlatformSlot[] = [
   {
@@ -26,11 +26,21 @@ const THREE_PLATFORMS: PlatformSlot[] = [
   },
 ];
 
+/** wist-agentd：三平台 + Windows x86_64（zip 制品）。 */
+const AGENTD_PLATFORMS: PlatformSlot[] = [
+  ...THREE_PLATFORMS,
+  {
+    id: "x86_64-pc-windows-msvc",
+    label: "Windows · x86_64",
+    hint: "x86_64-pc-windows-msvc",
+  },
+];
+
 /**
  * 中心**托管**的安装包目录（`component` 即后端 `:component` 路径段）：
  * agentd 包 / approve 包 / gateway-stack 包 / galaxy-ops 包 / galaxy-flow 包 / gwlinkd 包。
  *
- * 多平台（`platforms`）的是 agentd / approve / galaxy-ops / galaxy-flow / gwlinkd；gateway-stack 是
+ * 多平台（`platforms`）的是 agentd（四平台） / approve / galaxy-ops / galaxy-flow / gwlinkd；gateway-stack 是
  * **单制品**（`wist-gateway-stack-<version>.tar.gz`，包名里没有 target-triple）—— 不带 `platforms`。
  *
  * 四类可直接进「发布 ① 升级安装」（gwlinkd 由宿主侧常驻自更新：覆盖后重启并核对版本）；
@@ -52,10 +62,10 @@ export const RELEASE_TARGETS: PackageTarget[] = [
     name: "WistAgentd",
     tagline: "Agent 服务",
     subtitle:
-      "Agent 服务安装包，供各 WarpGateWay 实例按平台拉取。多平台：一次录入三平台。",
+      "Agent 服务安装包，供各 WarpGateWay 实例按平台拉取。多平台：一次录入四平台。",
     artifactPlaceholder:
       "https://artifacts.example.com/wist-agentd/v2.4.1-aarch64-apple-darwin.tar.gz",
-    platforms: THREE_PLATFORMS,
+    platforms: AGENTD_PLATFORMS,
   },
   {
     component: "wist-approve",

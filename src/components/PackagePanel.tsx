@@ -29,6 +29,7 @@ import {
   useReleaseJobs,
   useResolveCosPath,
   useResolveGitHubRelease,
+  useResolveHubRelease,
   useReleases,
 } from "../hooks";
 import {
@@ -65,7 +66,7 @@ export interface PackageTarget {
   subtitle: string;
   /** 产物地址输入框的占位示例。 */
   artifactPlaceholder: string;
-  /** 多平台组件：一次录入必须按这些槽位齐备（wist-agentd / galaxy-ops / galaxy-flow 三平台）。 */
+  /** 多平台组件：一次录入必须按这些槽位齐备（wist-agentd 四平台，其余三平台）。 */
   platforms?: PlatformSlot[];
 }
 
@@ -187,13 +188,10 @@ function SingleArtifactForm({
 
     const multiple =
       candidates.length > 1
-        ? `（共解析到 ${candidates.length} 个制品，已取第一个；如需其它请手动替换地址。）`
+        ? `共 ${candidates.length} 个制品，已取第一个。`
         : "";
-    // COS 只存 MD5（ETag），sha256 走对象自定义元数据：读不回时留空，提示手填。
-    const shaHint = asset.sha256
-      ? ""
-      : " 缺 sha256（COS 元数据读不回），请用 `coscli stat` 读回手填。";
-    return `已按 ${result.version} 填充 ${asset.name}。${multiple}${shaHint}`;
+    const shaHint = asset.sha256 ? "" : "缺 sha256，请手动填写。";
+    return [multiple, shaHint].filter(Boolean).join(" ") || null;
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -244,12 +242,15 @@ function SingleArtifactForm({
             component={target.component}
             latestVersion={latestVersion}
             onResolved={handleResolved}
+            onCleared={() => {
+              setArtifactUrl("");
+              setExpectedSha256("");
+              setUrlError(null);
+              setShaError(null);
+            }}
           />
         </div>
-        <FormField
-          label="产物地址（artifact_url）"
-          hint="版本号从包地址自动解析（文件名 / 包内目录名），不用手填。"
-        >
+        <FormField label="产物地址（artifact_url）" hint="版本从包地址自动解析。">
           <TextInput
             name="artifactUrl"
             required
@@ -264,7 +265,7 @@ function SingleArtifactForm({
         </FormField>
         <FormField
           label="期望摘要（sha256，必填）"
-          hint="填发布侧 *.sha256 里那串 64 位十六进制（可带 sha256: 前缀）；中心拿块字节核对，不符即拒。"
+          hint="64 位十六进制，可带 sha256: 前缀。"
         >
           <TextInput
             name="expectedSha256"
@@ -275,16 +276,14 @@ function SingleArtifactForm({
               if (shaError) setShaError(null);
             }}
             aria-invalid={shaError ? true : undefined}
-            placeholder="例如：3f9a1c0d…（64 位十六进制，可带 sha256: 前缀）"
+            placeholder="64 位十六进制（可带 sha256: 前缀）"
           />
         </FormField>
         {urlError ? <ErrorBanner>{urlError}</ErrorBanner> : null}
         {shaError ? <ErrorBanner>{shaError}</ErrorBanner> : null}
         <div className={styles.formAction}>
           <span className={styles.actionHint}>
-            {derivedVersion
-              ? `将录入版本 ${derivedVersion}`
-              : "提交后进入托管记录。"}
+            {derivedVersion ? `将录入版本 ${derivedVersion}` : "提交后纳入托管"}
           </span>
           <PrimaryButton type="submit" disabled={mutation.isPending}>
             {mutation.isPending ? "入队中…" : "提交"}
@@ -315,8 +314,23 @@ function SingleArtifactForm({
   );
 }
 
-/** 一键填充的解析来源：GitHub Release 页面地址 / COS 路径。 */
-type ResolveSource = "github" | "cos";
+/** 一键填充的解析来源：GitHub Release 页面地址 / COS 路径 / wist-hub。 */
+type ResolveSource = "github" | "cos" | "hub";
+
+function latestSourceLabel(source: "hub" | "github" | "cos"): string {
+  if (source === "hub") return "wist-hub";
+  if (source === "cos") return "COS";
+  return "GitHub";
+}
+
+const DEFAULT_HUB_TARGETS = [
+  "txc-cn",
+  "txc-hk",
+  "ali-cn",
+  "ali-hk",
+  "aws-cn",
+  "aws-hk",
+];
 
 /**
  * 两个录入表单共用的「自动探测最新版本」输入区。
@@ -331,53 +345,78 @@ function ResolveSourceField({
   component,
   latestVersion,
   onResolved,
+  onCleared,
 }: {
   component: string;
   latestVersion?: string;
   onResolved: (result: ResolvedGitHubRelease) => string | null;
+  onCleared?: () => void;
 }) {
   const githubResolve = useResolveGitHubRelease();
   const cosResolve = useResolveCosPath();
+  const hubResolve = useResolveHubRelease();
   const sources = usePackageSources();
-  const configured = (sources.data ?? []).find(
+  const configured = (sources.data?.sources ?? []).find(
     (item) => item.component === component,
   );
+  const hubConfigured = Boolean(sources.data?.hub);
+  const hubTargets =
+    sources.data?.hub?.targets?.length ? sources.data.hub.targets : DEFAULT_HUB_TARGETS;
+  const [hubTarget, setHubTarget] = useState("txc-cn");
+  useEffect(() => {
+    if (!hubTargets.includes(hubTarget)) setHubTarget(hubTargets[0] ?? "txc-cn");
+  }, [hubTargets, hubTarget]);
   const githubRepo = configured?.githubRepo ?? null;
   const githubConfigured = Boolean(githubRepo);
   // 镜像通道：有值 = 这个组件配了通道；是否**本次走它**由下面的勾选框决定。
   const githubProxy = configured?.githubProxy ?? null;
   const cosConfigured = Boolean(configured?.cosBucket && configured?.cosPrefix);
 
-  const [source, setSource] = useState<ResolveSource>("github");
+  // wist-hub 放在首位且默认选中；未配置时 effect 会回落到已配置的 GitHub / COS。
+  const [source, setSource] = useState<ResolveSource>("hub");
+  // 操作者是否手动点过来源页签：没点过 = 自动探测不传 source，由后端按 Hub → GitHub → COS 优先链。
+  const [sourceTouched, setSourceTouched] = useState(false);
   // 勾选框：默认跟随配置（配了通道就先勾上，保持以前的默认行为），操作者可取消走直连。
   // 没配通道的组件不渲染勾选框，也不传参（= 后端按配置，即直连）。
   const [useProxy, setUseProxy] = useState(Boolean(githubProxy));
   useEffect(() => {
     setUseProxy(Boolean(githubProxy));
   }, [githubProxy]);
-  // 配置是异步到的：只配了 COS 的组件把默认来源切到 COS。
+  // 配置是异步到的：默认优先选 wist-hub（配了的话），否则选已配置的 GitHub / COS。
   useEffect(() => {
-    setSource((current) => {
-      if (current === "github" && !githubConfigured && cosConfigured)
-        return "cos";
-      if (current === "cos" && !cosConfigured && githubConfigured)
-        return "github";
-      return current;
-    });
-  }, [githubConfigured, cosConfigured]);
+    if (sourceTouched) return;
+    setSource(
+      hubConfigured
+        ? "hub"
+        : githubConfigured
+          ? "github"
+          : cosConfigured
+            ? "cos"
+            : "github",
+    );
+  }, [sourceTouched, hubConfigured, githubConfigured, cosConfigured]);
 
   const sourceConfigured =
-    source === "github" ? githubConfigured : cosConfigured;
+    source === "github"
+      ? githubConfigured
+      : source === "cos"
+        ? cosConfigured
+        : hubConfigured;
   // 勾选框只在「GitHub 侧真能用」时出现：配了仓库（能按版本号拼地址）且配了通道。
   // 只配了 COS 的组件即使写了 github_proxy 也用不上（GitHub 地址拼不出来）。
-  // 只有 GitHub 侧、且真的能用通道时才把勾选框的值告诉服务端；COS / 不可用时省略（= 后端按配置）。
+  // 只有 GitHub 侧、且真的能用通道时才把勾选框的值告诉服务端；COS / Hub / 不可用时省略（= 后端按配置）。
   const proxyUsable = githubConfigured && Boolean(githubProxy);
   const proxyParam = source === "github" && proxyUsable ? useProxy : undefined;
+  // 自动探测默认不指定 source：由后端按 wist-hub → GitHub → COS 优先链解析（失败会回退）；
+  // 操作者手动点过来源页签后才显式传 source，强制只查该来源。
+  const latestSource = sourceTouched ? source : undefined;
+  const latestTarget = source === "hub" ? hubTarget : undefined;
   const latest = usePackageLatest(
     sourceConfigured ? component : "",
     latestVersion,
-    source,
+    latestSource,
     proxyParam,
+    latestTarget,
   );
 
   const [version, setVersion] = useState(latestVersion ?? "");
@@ -395,11 +434,28 @@ function ResolveSourceField({
   const [userTouched, setUserTouched] = useState(false);
 
   const resolvePending =
-    source === "github" ? githubResolve.isPending : cosResolve.isPending;
+    source === "github"
+      ? githubResolve.isPending
+      : source === "cos"
+        ? cosResolve.isPending
+        : hubResolve.isPending;
   const resolveError =
-    source === "github" ? githubResolve.error : cosResolve.error;
-  const composed = composePackageSourceUrl(configured, source, version);
+    source === "github"
+      ? githubResolve.error
+      : source === "cos"
+        ? cosResolve.error
+        : hubResolve.error;
+  const composed =
+    source === "hub"
+      ? ""
+      : composePackageSourceUrl(configured, source, version);
   const useManual = manual || !sourceConfigured;
+
+  // 自动探测结果是哪个来源，就把页签切到哪个来源（只在未手动选源时）。
+  const detectedSource = latest.data?.source;
+  useEffect(() => {
+    if (!sourceTouched && detectedSource) setSource(detectedSource);
+  }, [detectedSource, sourceTouched]);
 
   // 切来源时清掉「已自动填充」的标记（新来源的数据到了可以重新填），
   // 但**保留**填充说明：下方表单里可能仍是上一个来源填好的值，别让人以为它凭空来的。
@@ -410,10 +466,19 @@ function ResolveSourceField({
   // 探到新版本就自动填表（同一版本只填一次，避免覆盖操作者之后的修改）。
   const onResolvedRef = useRef(onResolved);
   onResolvedRef.current = onResolved;
+  const onClearedRef = useRef(onCleared);
+  onClearedRef.current = onCleared;
   useEffect(() => {
     const data = latest.data;
+    if (!data) return;
+    // wist-hub 明确没有数据（source=hub 且 version 为空）：当成空表单，不报错。
+    if (!data.version) {
+      if (!userTouched) onClearedRef.current?.();
+      return;
+    }
     if (userTouched) return;
-    if (!data || data.upToDate || data.imported || !data.version) return;
+    // 有制品就填（wist-hub 在「已是最新」时也会带回下载地址）；没有制品才不填。
+    if (data.assets.length === 0) return;
     if (data.version === autoFilled) return;
     setAutoFilled(data.version);
     setResolveNote(
@@ -422,12 +487,21 @@ function ResolveSourceField({
   }, [latest.data, autoFilled, userTouched]);
 
   function handleResolve() {
-    const value = (useManual ? sourceInput : composed).trim();
-    if (!value) return;
     const onDone = (result: ResolvedGitHubRelease) => {
       setUserTouched(true);
       setResolveNote(onResolved(result));
     };
+    if (source === "hub") {
+      const versionValue = version.trim();
+      if (!versionValue) return;
+      hubResolve.mutate(
+        { component, version: versionValue, target: hubTarget },
+        { onSuccess: onDone },
+      );
+      return;
+    }
+    const value = (useManual ? sourceInput : composed).trim();
+    if (!value) return;
     if (source === "github") {
       githubResolve.mutate({ releaseUrl: value, useProxy: proxyParam }, {
         onSuccess: onDone,
@@ -445,45 +519,55 @@ function ResolveSourceField({
     : null;
   const showVersionInput =
     manualVersion ||
-    (!latest.isLoading && !latest.data && Boolean(latestError));
+    (source !== "hub" &&
+      !latest.isLoading &&
+      !latest.data &&
+      Boolean(latestError));
+  const hasEmptyHubResult =
+    latest.data !== undefined && !latest.data.version && source === "hub";
   const latestStatus = latest.isLoading
-    ? source === "cos"
-      ? "正在检查最新版本…（COS 逐个版本探测，通常十几秒）"
-      : "正在检查最新版本…"
-    : latestError
-      ? `自动检查失败：${latestError}`
-      : latest.data
-        ? latest.data.upToDate || latest.data.imported
+    ? "检查最新版本…"
+    : hasEmptyHubResult
+      ? ""
+      : latestError
+        ? `检查失败：${latestError}`
+        : latest.data
           ? latest.data.upToDate
-            ? latest.data.source === "cos"
-              ? `COS 上未探测到新版本（基准 ${latest.data.version}）`
-              : `已是最新 ${latest.data.version}（已录入）`
-            : `最新版本 ${latest.data.version} 已录入`
-          : `发现新版本 ${latest.data.version}（${latest.data.source === "github" ? "GitHub" : "COS"}），已自动填入下方表单。`
-        : "";
+            ? `已是最新 ${latest.data.version}`
+            : latest.data.imported
+              ? `最新版本 ${latest.data.version} 已录入`
+              : `发现新版本 ${latest.data.version}（${latestSourceLabel(latest.data.source)}）`
+          : "";
 
   return (
     <>
       <div className={styles.sourceTabs} role="tablist" aria-label="解析来源">
-        {(["github", "cos"] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={source === value}
-            className={
-              source === value
-                ? `${styles.sourceTab} ${styles.sourceTabActive}`
-                : styles.sourceTab
-            }
-            onClick={() => {
-              setSource(value);
-              setManualVersion(false);
-            }}
-          >
-            {value === "github" ? "GitHub Release" : "COS 路径"}
-          </button>
-        ))}
+        {(["hub", "github", "cos"] as const)
+          .filter((value) => value !== "hub" || sources.isPending || hubConfigured)
+          .map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={source === value}
+              className={
+                source === value
+                  ? `${styles.sourceTab} ${styles.sourceTabActive}`
+                  : styles.sourceTab
+              }
+              onClick={() => {
+                setSourceTouched(true);
+                setSource(value);
+                setManualVersion(false);
+              }}
+            >
+              {value === "hub"
+                ? "wist-hub"
+                : value === "github"
+                  ? "GitHub Release"
+                  : "COS 路径"}
+            </button>
+          ))}
       </div>
 
       {/* 通道是可选项：GitHub 侧可用且配了通道才出现勾选框。勾上 = 解析出的 artifact_url 写成
@@ -510,6 +594,37 @@ function ResolveSourceField({
               : "直连 github.com"}
           </span>
         </label>
+      ) : null}
+
+      {source === "hub" ? (
+        <div
+          className={styles.sourceTabs}
+          role="tablist"
+          aria-label="wist-hub target"
+        >
+          {hubTargets.map((target) => (
+            <button
+              key={target}
+              type="button"
+              role="tab"
+              aria-selected={hubTarget === target}
+              className={
+                hubTarget === target
+                  ? `${styles.sourceTab} ${styles.sourceTabActive}`
+                  : styles.sourceTab
+              }
+              onClick={() => {
+                setHubTarget(target);
+                setSourceTouched(true);
+                setUserTouched(false);
+                setAutoFilled(null);
+                setResolveNote(null);
+              }}
+            >
+              {target}
+            </button>
+          ))}
+        </div>
       ) : null}
 
       {!useManual ? (
@@ -541,16 +656,18 @@ function ResolveSourceField({
                 手动指定版本
               </button>
             ) : null}
-            <button
-              type="button"
-              className={styles.resolveLink}
-              onClick={() => {
-                setUserTouched(true);
-                setManual(true);
-              }}
-            >
-              或直接粘贴地址
-            </button>
+            {source !== "hub" ? (
+              <button
+                type="button"
+                className={styles.resolveLink}
+                onClick={() => {
+                  setUserTouched(true);
+                  setManual(true);
+                }}
+              >
+                或直接粘贴地址
+              </button>
+            ) : null}
           </div>
 
           {showVersionInput ? (
@@ -558,7 +675,9 @@ function ResolveSourceField({
               <span className={styles.resolveLabel}>
                 {source === "github"
                   ? "版本号（按配置的 GitHub 仓库拼 release 地址）"
-                  : "版本号（按配置的 COS 前缀拼路径）"}
+                  : source === "cos"
+                    ? "版本号（按配置的 COS 前缀拼路径）"
+                    : "版本号（向 wist-hub 查询该版本）"}
               </span>
               <div className={styles.resolveControls}>
                 <TextInput
@@ -580,13 +699,26 @@ function ResolveSourceField({
                   type="button"
                   className={styles.resolveButton}
                   onClick={handleResolve}
-                  disabled={resolvePending || !composed}
+                  disabled={
+                    resolvePending ||
+                    (source === "hub" ? !version.trim() : !composed)
+                  }
                 >
-                  {resolvePending ? "检查中…" : "检查 URL"}
+                  {resolvePending
+                    ? "检查中…"
+                    : source === "hub"
+                      ? "检查版本"
+                      : "检查 URL"}
                 </button>
               </div>
               <p className={styles.resolveTarget}>
-                将检查 <code>{composed || "（填版本号后按配置拼出地址）"}</code>
+                {source === "hub" ? (
+                  <>
+                    查询 <code>wist-hub: {component}@{version.trim() || "latest"} · {hubTarget}</code>
+                  </>
+                ) : (
+                  <>将检查 <code>{composed || "（填版本号）"}</code></>
+                )}
               </p>
             </div>
           ) : null}
@@ -596,7 +728,9 @@ function ResolveSourceField({
           <span className={styles.resolveLabel}>
             {source === "github"
               ? "GitHub Release 地址（可选，一键填充）"
-              : "COS 路径（可选，一键填充）"}
+              : source === "cos"
+                ? "COS 路径（可选，一键填充）"
+                : "wist-hub 组件地址（可选，一键填充）"}
           </span>
           <div className={styles.resolveControls}>
             <TextInput
@@ -615,7 +749,9 @@ function ResolveSourceField({
               placeholder={
                 source === "github"
                   ? "https://github.com/<owner>/<repo>/releases/tag/<tag>"
-                  : "桶/组件/版本，如 github-1347593047/wist-gwlinkd/v0.9.3-alpha"
+                  : source === "cos"
+                    ? "桶/组件/版本，如 github-1347593047/wist-gwlinkd/v0.9.3-alpha"
+                    : "组件名（或粘贴 wist-hub 下载地址）"
               }
             />
             <button
@@ -650,7 +786,7 @@ function ResolveSourceField({
 }
 
 /**
- * 多平台组件的录入表单：按槽位各填一个制品，**一次提交三平台**（同一版本）。
+ * 多平台组件的录入表单：按槽位各填一个制品，**一次提交全部平台**（同一版本）。
  * 缺任何一个都会被中心整体拒绝（不落任何记录）。
  */
 function VariantsForm({
@@ -717,13 +853,10 @@ function VariantsForm({
     return (
       wrongComponent ??
       (missing.length === 0
-        ? `已按 ${result.version} 填充 ${platforms.length} 个平台。` +
-          (shaMissing
-            ? " 有平台缺 sha256（COS 元数据读不回），请用 `coscli stat` 读回手填。"
-            : "")
-        : `${result.version}：已填充 ${platforms.length - missing.length} 个平台，缺少 ${missing.join(
-            " / ",
-          )}，请手动补址。`)
+        ? shaMissing
+          ? "部分平台缺 sha256，请手动填写。"
+          : null
+        : `缺少 ${missing.join(" / ")}，请手动补址。`)
     );
   }
 
@@ -744,7 +877,7 @@ function VariantsForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // 三平台都必填、组件对得上、摘要格式正确，否则当场拦下（省一次注定 400 的往返）。
+    // 各平台都必填、组件对得上、摘要格式正确，否则当场拦下（省一次注定 400 的往返）。
     const nextErrors = rows.map((row) =>
       validateArtifactRow(target.component, row),
     );
@@ -776,14 +909,18 @@ function VariantsForm({
     <>
       <form className={styles.variants} onSubmit={handleSubmit}>
         <p className={styles.variantsHint}>
-          该组件为多平台：一次必须录入{" "}
-          <strong>macOS-ARM / Linux-x86_64-musl / Linux-ARM64-musl</strong>{" "}
-          三个制品（同一版本）。全部校验通过才会落库。
+          多平台：一次录入{" "}
+          <strong>{platforms.map((slot) => slot.label).join(" / ")}</strong>{" "}
+          （同一版本）。
         </p>
         <ResolveSourceField
           component={target.component}
           latestVersion={latestVersion}
           onResolved={handleResolved}
+          onCleared={() => {
+            setRows(platforms.map(blankRow));
+            setErrors(platforms.map(() => null));
+          }}
         />
         {platforms.map((slot, index) => {
           const row = rows[index];
@@ -834,10 +971,12 @@ function VariantsForm({
         })}
         <div className={styles.formAction}>
           <span className={styles.actionHint}>
-            三平台齐备后一次提交；缺任何一个都会被拒。
+            {rows.every((row) => row.artifactUrl && row.expectedSha256)
+              ? ""
+              : "需填满所有平台"}
           </span>
           <PrimaryButton type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "入队中…" : "提交三平台"}
+            {mutation.isPending ? "入队中…" : `提交 ${platforms.length} 平台`}
           </PrimaryButton>
         </div>
       </form>

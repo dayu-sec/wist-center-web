@@ -63,6 +63,7 @@ const {
   fetchPackageLatest,
   fetchPackageSources,
   resolveGitHubRelease,
+  resolveHubRelease,
   setAdminApiToken,
 } = await import("../src/api/admin");
 setAdminApiToken(TOKEN);
@@ -72,7 +73,7 @@ function check(ok: boolean, message: string): void {
 }
 
 recorded = [];
-const sources = await fetchPackageSources();
+const sourcesConfig = await fetchPackageSources();
 check(recorded.length === 1, `应只发一个请求，实际 ${recorded.length}`);
 const call = recorded[0];
 check(call.url === "/api/v1/admin/package-sources", `路径不对：${call.url}`);
@@ -82,7 +83,9 @@ check(
   "管理凭据应走 Authorization Header",
 );
 
+const sources = sourcesConfig.sources;
 check(sources.length === 2, `应解析出 2 条来源，实际 ${sources.length}`);
+check(sourcesConfig.hub === null, "未配 hub 时 hub 应为 null");
 const [agentd, galaxy] = sources;
 check(
   agentd.component === "wist-agentd" &&
@@ -104,10 +107,29 @@ check(
   `未配置通道应为 null：${JSON.stringify(galaxy)}`,
 );
 
-// 空配置（后端没配 [[packages.sources]]）→ 空数组，页面回落到手工地址。
-responder = () => Response.json({ sources: [] });
+// 空配置（后端没配 [[packages.sources]]）→ 空来源列表，页面回落到手工地址。
+responder = () => Response.json({ sources: [], hub: null });
 const empty = await fetchPackageSources();
-check(empty.length === 0, "空配置应返回空数组");
+check(empty.sources.length === 0, "空配置应返回空来源列表");
+
+// 配置了 wist-hub：响应里的 hub.base_url / hub.targets 归一化为 baseUrl / targets。
+responder = () =>
+  Response.json({
+    sources: [],
+    hub: {
+      base_url: "https://hub.jingang.cloud:2048",
+      targets: ["txc-cn", "txc-hk", "ali-cn"],
+    },
+  });
+const withHub = await fetchPackageSources();
+check(
+  withHub.hub?.baseUrl === "https://hub.jingang.cloud:2048",
+  `hub 配置未归一化：${JSON.stringify(withHub.hub)}`,
+);
+check(
+  withHub.hub?.targets.length === 3 && withHub.hub.targets[1] === "txc-hk",
+  `hub targets 未归一化：${JSON.stringify(withHub.hub)}`,
+);
 
 // 自动探测最新版本：查询参数、响应归一化、up_to_date 形态。
 responder = () =>
@@ -269,7 +291,7 @@ check(
   `无 base/source 时参数不对：${recorded[0].url}`,
 );
 
-// 后端返回未知 source 时归一化为 github（前端类型只允许 github|cos）。
+// 后端返回未知 source 时归一化为 github（前端类型只允许 hub|github|cos）。
 responder = () =>
   Response.json({
     component: "wist-agentd",
@@ -288,6 +310,128 @@ check(
   "imported / up_to_date 应保留",
 );
 
+// Hub 来源：不传 source 时后端按 Hub → GitHub → COS 优先探测；响应 source=hub 要保留。
+responder = () =>
+  Response.json({
+    component: "wist-agentd",
+    source: "hub",
+    base_version: "v0.4.0-alpha",
+    version: "v0.5.0-alpha",
+    imported: false,
+    up_to_date: false,
+    assets: [
+      {
+        name: "wist-agentd-v0.5.0-alpha-aarch64-apple-darwin.tar.gz",
+        artifact_url:
+          "https://cos.example/wist-agentd/v0.5.0-alpha/wist-agentd-v0.5.0-alpha-aarch64-apple-darwin.tar.gz?q-signature=abc",
+        sha256: "b".repeat(64),
+        platform: "aarch64-apple-darwin",
+      },
+    ],
+  });
+recorded = [];
+const hubLatest = await fetchPackageLatest("wist-agentd", "v0.4.0-alpha");
+check(
+  recorded[0].url ===
+    "/api/v1/admin/package-sources/latest?component=wist-agentd&base_version=v0.4.0-alpha",
+  `自动探测不应写死 source，实际 ${recorded[0].url}`,
+);
+check(hubLatest.source === "hub", `Hub 来源应保留：${JSON.stringify(hubLatest)}`);
+check(
+  hubLatest.assets.length === 1 &&
+    hubLatest.assets[0].artifactUrl.includes("q-signature="),
+  "Hub 返回的下载地址应保留",
+);
+
+// wist-hub 解析接口：POST /api/v1/admin/hub/resolve，可按版本查询。
+recorded = [];
+responder = () =>
+  Response.json({
+    version: "v0.5.0-alpha",
+    assets: [
+      {
+        name: "wist-agentd-v0.5.0-alpha-x86_64-unknown-linux-musl.tar.gz",
+        artifact_url:
+          "https://cos.example/wist-agentd/v0.5.0-alpha/wist-agentd-v0.5.0-alpha-x86_64-unknown-linux-musl.tar.gz?q-signature=xyz",
+        sha256: "c".repeat(64),
+        platform: "x86_64-unknown-linux-musl",
+      },
+    ],
+  });
+const hubResolved = await resolveHubRelease(
+  "wist-agentd",
+  "v0.5.0-alpha",
+  "ali-hk",
+);
+check(
+  recorded[0].url === "/api/v1/admin/hub/resolve" &&
+    recorded[0].method === "POST",
+  `wist-hub 解析路径不对：${recorded[0].method} ${recorded[0].url}`,
+);
+check(
+  JSON.parse(recorded[0].body).component === "wist-agentd" &&
+    JSON.parse(recorded[0].body).version === "v0.5.0-alpha" &&
+    JSON.parse(recorded[0].body).target === "ali-hk",
+  `wist-hub 解析请求体不对：${recorded[0].body}`,
+);
+check(
+  hubResolved.version === "v0.5.0-alpha" &&
+    hubResolved.assets.length === 1 &&
+    hubResolved.assets[0].platform === "x86_64-unknown-linux-musl",
+  `wist-hub 解析结果不对：${JSON.stringify(hubResolved)}`,
+);
+// 不传版本时只发 component（查最新）。
+recorded = [];
+await resolveHubRelease("wist-agentd");
+check(
+  JSON.parse(recorded[0].body).component === "wist-agentd" &&
+    !("version" in JSON.parse(recorded[0].body)) &&
+    !("target" in JSON.parse(recorded[0].body)),
+  `wist-hub 缺省请求体不对：${recorded[0].body}`,
+);
+
+// 默认自动探测（不传 source）也可带 target。
+recorded = [];
+await fetchPackageLatest("wist-agentd", undefined, undefined, undefined, "txc-cn");
+check(
+  recorded[0].url ===
+    "/api/v1/admin/package-sources/latest?component=wist-agentd&target=txc-cn",
+  `自动探测 target 参数不对：${recorded[0].url}`,
+);
+
+// 显式指定 Hub 时带 source=hub；target 也一并带上。
+recorded = [];
+await fetchPackageLatest("wist-agentd", undefined, "hub", undefined, "txc-hk");
+check(
+  recorded[0].url ===
+    "/api/v1/admin/package-sources/latest?component=wist-agentd&source=hub&target=txc-hk",
+  `显式 Hub 参数不对：${recorded[0].url}`,
+);
+
+// Hub 无可用包（200 空结果）应原样保留：version 为空、assets 为空。
+recorded = [];
+responder = () =>
+  Response.json({
+    component: "wist-approve",
+    source: "hub",
+    base_version: null,
+    version: "",
+    imported: false,
+    up_to_date: false,
+    assets: [],
+  });
+const emptyHub = await fetchPackageLatest(
+  "wist-approve",
+  undefined,
+  "hub",
+  undefined,
+  "txc-hk",
+);
+check(
+  emptyHub.source === "hub" && emptyHub.version === "" && emptyHub.assets.length === 0,
+  `Hub 空结果归一化不对：${JSON.stringify(emptyHub)}`,
+);
+
 // 配置里 component 为空的项要被过滤（页面不能拿它拼地址）。
 responder = () =>
   Response.json({
@@ -297,6 +441,10 @@ responder = () =>
     ],
   });
 const filtered = await fetchPackageSources();
-check(filtered.length === 1 && filtered[0].component === "wist-agentd", "空 component 应被过滤");
+check(
+  filtered.sources.length === 1 &&
+    filtered.sources[0].component === "wist-agentd",
+  "空 component 应被过滤",
+);
 
 console.log("package sources contract test passed");

@@ -48,6 +48,7 @@ import {
   publishWparseRelease,
   releaseGatewayWpInsId,
   resolveCosPath,
+  resolveHubRelease,
   resolveGitHubRelease,
   retryUpgradePlan,
   rotateGatewayLinkToken,
@@ -342,8 +343,9 @@ export function useGatewayList() {
 export function usePackageLatest(
   component: string,
   baseVersion?: string,
-  source?: "github" | "cos",
+  source?: "hub" | "github" | "cos",
   useProxy?: boolean,
+  target?: string,
 ) {
   useAuthVersion();
   const enabled = Boolean(getAdminApiToken()) && Boolean(component);
@@ -355,8 +357,10 @@ export function usePackageLatest(
       source ?? "",
       // 勾选框也是查询条件：切换后要重新探测（不能吃旧结果）。
       useProxy === undefined ? "" : String(useProxy),
+      target ?? "",
     ],
-    queryFn: () => fetchPackageLatest(component, baseVersion, source, useProxy),
+    queryFn: () =>
+      fetchPackageLatest(component, baseVersion, source, useProxy, target),
     enabled,
     staleTime: 2 * 60_000,
     retry: false,
@@ -732,6 +736,17 @@ export function useResolveGitHubRelease() {
 export function useResolveCosPath() {
   return useMutation({
     mutationFn: (cosPath: string) => resolveCosPath(cosPath),
+  });
+}
+
+/** 解析 wist-hub 上的组件/版本，供录入页一键填充。非写操作，不刷新缓存。 */
+export function useResolveHubRelease() {
+  return useMutation({
+    mutationFn: (vars: {
+      component: string;
+      version?: string;
+      target?: string;
+    }) => resolveHubRelease(vars.component, vars.version, vars.target),
   });
 }
 

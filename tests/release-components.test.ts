@@ -88,6 +88,43 @@ assert(
   "wist-knowledge 是单制品，不应带 platforms",
 );
 
+// wist-agentd 是多平台组件，额外包含 Windows x86_64 制品。
+const agentd = RELEASE_TARGETS.find(
+  (target) => target.component === "wist-agentd",
+);
+assert(agentd !== undefined, "包管理缺少 wist-agentd 目标");
+assert(
+  agentd?.platforms?.length === 4,
+  `wist-agentd 必须是四平台目标，实际 ${agentd?.platforms?.length ?? 0}`,
+);
+const agentdTriples = (agentd?.platforms ?? []).map((slot) => slot.id).sort();
+assert(
+  JSON.stringify(agentdTriples) ===
+    JSON.stringify([
+      "aarch64-apple-darwin",
+      "aarch64-unknown-linux-musl",
+      "x86_64-pc-windows-msvc",
+      "x86_64-unknown-linux-musl",
+    ]),
+  `wist-agentd 平台 triple 不对：${agentdTriples.join(",")}`,
+);
+
+// 每个多平台组件的 platform triple 必须唯一。
+for (const component of [
+  "wist-agentd",
+  "wist-approve",
+  "galaxy-ops",
+  "galaxy-flow",
+  "wist-gwlinkd",
+]) {
+  const target = RELEASE_TARGETS.find((item) => item.component === component);
+  const ids = (target?.platforms ?? []).map((slot) => slot.id);
+  assert(
+    ids.length > 0 && new Set(ids).size === ids.length,
+    `${component} 平台槽位缺失或重复：${ids.join(",")}`,
+  );
+}
+
 // gwlinkd 是多平台组件（宿主侧按平台取件）：发布页一次必须录满三平台。
 const gwlinkd = RELEASE_TARGETS.find(
   (target) => target.component === "wist-gwlinkd",

@@ -2816,6 +2816,19 @@ function normalizeResolvedRelease(raw: any): ResolvedGitHubRelease {
   };
 }
 
+/** wist-hub 软件源（`[packages.hub]` 配置存在时为非空，不含 token）。 */
+export interface PackageHubSourceView {
+  baseUrl: string;
+  /** 可选的 target 列表（`txc-cn` / `txc-hk` / `ali-cn` / `ali-hk` / `aws-cn` / `aws-hk`）。 */
+  targets: string[];
+}
+
+/** `GET /api/v1/admin/package-sources`：组件来源列表 + 全局 wist-hub 配置。 */
+export interface PackageSourcesConfig {
+  sources: PackageSourceView[];
+  hub: PackageHubSourceView | null;
+}
+
 /** 一个安装包组件的来源位置（`GET /api/v1/admin/package-sources`，配置里的 `[[packages.sources]]`）。 */
 export interface PackageSourceView {
   component: string;
@@ -2832,10 +2845,13 @@ export interface PackageSourceView {
   cosRegion: string | null;
 }
 
+/** 最新版本探测来源：Hub 优先，失败回退 GitHub / COS。 */
+export type PackageLatestSource = "hub" | "github" | "cos";
+
 /** 自动探测到的最新版本（`GET /api/v1/admin/package-sources/latest`）。 */
 export interface PackageLatestView {
   component: string;
-  source: "github" | "cos";
+  source: PackageLatestSource;
   /** 探测的起点（已录入的最近版本 / 手工传入），没有记录时为 null。 */
   baseVersion: string | null;
   version: string;
@@ -2848,7 +2864,8 @@ export interface PackageLatestView {
 }
 
 /**
- * 自动探测某组件的最新版本：GitHub 列 releases；只配了 COS 时从 `baseVersion` 往后探测。
+ * 自动探测某组件的最新版本：后端按「Hub（如已配置）→ GitHub → COS」顺序探测；
+ * 显式传 `source` 时只看该来源。
  *
  * `useProxy`：录入页的「经镜像通道」勾选框。`false` = 直连（即使配了通道），`true` = 必须走通道
  * （后端没配则 400），不传 = 按来源配置。
@@ -2858,8 +2875,9 @@ export interface PackageLatestView {
 export async function fetchPackageLatest(
   component: string,
   baseVersion?: string,
-  source?: "github" | "cos",
+  source?: PackageLatestSource,
   useProxy?: boolean,
+  target?: string,
 ): Promise<PackageLatestView> {
   const params = new URLSearchParams({ component });
   const base = baseVersion?.trim();
@@ -2867,13 +2885,20 @@ export async function fetchPackageLatest(
   if (source) params.set("source", source);
   // 勾选框：显式带 use_proxy=true/false；页面不传时省略 = 按来源配置（与以前一致）。
   if (useProxy !== undefined) params.set("use_proxy", String(useProxy));
+  const hubTarget = target?.trim();
+  if (hubTarget) params.set("target", hubTarget);
   const raw = await requestJson<any>(
     `/api/v1/admin/package-sources/latest?${params.toString()}`,
   );
   const assets = Array.isArray(raw?.assets) ? raw.assets : [];
   return {
     component: typeof raw?.component === "string" ? raw.component : component,
-    source: raw?.source === "cos" ? "cos" : "github",
+    source:
+      raw?.source === "cos"
+        ? "cos"
+        : raw?.source === "hub"
+          ? "hub"
+          : "github",
     baseVersion:
       typeof raw?.base_version === "string" ? raw.base_version : null,
     version: String(raw?.version ?? ""),
@@ -2889,31 +2914,46 @@ export async function fetchPackageLatest(
 }
 
 /**
- * 安装包来源：录入页据此把操作者填的**版本号**拼成 GitHub Release 地址 / COS 路径。
+ * 安装包来源：录入页据此把操作者填的**版本号**拼成 GitHub Release 地址 / COS 路径，
+ * 以及展示是否已配置 wist-hub 来源。
  *
- * 只含位置、不含凭据；配置里没写时返回空数组（页面回落到手工粘贴地址）。
- * 配置是启动期读的，不会变，所以调用方不需要轮询。
+ * 静态配置（启动期读入），不轮询；没配 token 时不请求，页面自动回落到手工粘贴。
  */
-export async function fetchPackageSources(): Promise<PackageSourceView[]> {
-  const raw = await requestJson<{ sources?: Array<Record<string, unknown>> }>(
-    "/api/v1/admin/package-sources",
-  );
+export async function fetchPackageSources(): Promise<PackageSourcesConfig> {
+  const raw = await requestJson<{
+    sources?: Array<Record<string, unknown>>;
+    hub?: { base_url?: unknown; targets?: unknown } | null;
+  }>("/api/v1/admin/package-sources");
   const sources = Array.isArray(raw?.sources) ? raw.sources : [];
-  return sources
-    .map((source) => ({
-      component: String(source?.component ?? ""),
-      githubRepo:
-        typeof source?.github_repo === "string" ? source.github_repo : null,
-      githubProxy:
-        typeof source?.github_proxy === "string" ? source.github_proxy : null,
-      cosBucket:
-        typeof source?.cos_bucket === "string" ? source.cos_bucket : null,
-      cosPrefix:
-        typeof source?.cos_prefix === "string" ? source.cos_prefix : null,
-      cosRegion:
-        typeof source?.cos_region === "string" ? source.cos_region : null,
-    }))
-    .filter((source) => source.component);
+  const hubBaseUrl =
+    typeof raw?.hub?.base_url === "string" ? raw.hub.base_url.trim() : "";
+  const hubTargets = Array.isArray(raw?.hub?.targets)
+    ? raw.hub.targets.filter(
+        (target): target is string => typeof target === "string" && !!target,
+      )
+    : [];
+  return {
+    sources: sources
+      .map((source) => ({
+        component: String(source?.component ?? ""),
+        githubRepo:
+          typeof source?.github_repo === "string"
+            ? source.github_repo
+            : null,
+        githubProxy:
+          typeof source?.github_proxy === "string"
+            ? source.github_proxy
+            : null,
+        cosBucket:
+          typeof source?.cos_bucket === "string" ? source.cos_bucket : null,
+        cosPrefix:
+          typeof source?.cos_prefix === "string" ? source.cos_prefix : null,
+        cosRegion:
+          typeof source?.cos_region === "string" ? source.cos_region : null,
+      }))
+      .filter((source) => source.component),
+    hub: hubBaseUrl ? { baseUrl: hubBaseUrl, targets: hubTargets } : null,
+  };
 }
 
 /**
@@ -2948,6 +2988,29 @@ export async function resolveCosPath(
   const raw = await requestJson<any>("/api/v1/admin/cos/resolve", {
     method: "POST",
     body: JSON.stringify({ cos_path: cosPath }),
+  });
+  return normalizeResolvedRelease(raw);
+}
+
+/**
+ * 解析 wist-hub 上的组件（可按版本号，缺省查最新）：返回与 GitHub / COS 解析同形的
+ * `{version, assets}`（Hub 返回的下载地址、sha256、平台）。
+ *
+ * **刻意不回落示例**：这是解析请求，失败要冒出来。
+ */
+export async function resolveHubRelease(
+  component: string,
+  version?: string,
+  target?: string,
+): Promise<ResolvedGitHubRelease> {
+  const body: Record<string, unknown> = { component };
+  const trimmed = version?.trim();
+  if (trimmed) body.version = trimmed;
+  const trimmedTarget = target?.trim();
+  if (trimmedTarget) body.target = trimmedTarget;
+  const raw = await requestJson<any>("/api/v1/admin/hub/resolve", {
+    method: "POST",
+    body: JSON.stringify(body),
   });
   return normalizeResolvedRelease(raw);
 }
