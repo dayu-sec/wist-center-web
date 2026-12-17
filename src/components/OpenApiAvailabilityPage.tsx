@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   fetchOpenApiStatus,
   runOpenApiExe,
   type OpenApiDocument,
   type OpenApiExeReport,
+  type OpenApiGroup,
+  type OpenApiGroupAuth,
   type OpenApiInterface,
   type OpenApiOperation,
   type OpenApiStatus,
@@ -28,6 +30,7 @@ import {
   responseSummary,
   schemaFields,
 } from "./openApiHealth";
+import { useCopyFeedback } from "./copyFeedback";
 import styles from "./OpenApiAvailabilityPage.module.css";
 
 /**
@@ -80,11 +83,98 @@ function availabilityTone(
   return "red";
 }
 
+/** 老版本后端没有 `groups` 时，把旧的开放面字段折成一组，避免页面空白。 */
+function fallbackGroup(data: OpenApiStatus): OpenApiGroup {
+  return {
+    id: "open",
+    label: "第三方开放面",
+    description: "第三方调查 API（/api/v1/open/**）。",
+    prefix: "/api/v1/open",
+    enabled: data.enabled,
+    listen_addr: data.listen_addr,
+    base_url: data.base_url,
+    auth: {
+      scheme: "bearer",
+      label: "authorization: Bearer wcr_…（wist-cred 签发，需 api 角色）",
+      token_var: "WCR_TOKEN",
+      required_role: data.required_role,
+    },
+    required_role: data.required_role,
+    credentials_enabled: data.credentials_enabled,
+    checked_at_ms: data.checked_at_ms,
+    interfaces: data.interfaces,
+    openapi: data.openapi,
+    openapi_url: "/api/v1/open/openapi.json",
+    llms_txt_url: null,
+  };
+}
+
+interface UiGroup {
+  id: string;
+  label: string;
+  faces: OpenApiGroup[];
+}
+
+function probesOfGroups(groups: OpenApiGroup[]): OpenApiInterface[] {
+  return groups.flatMap((group) =>
+    group.faces?.length
+      ? group.faces.flatMap((face) => face.interfaces)
+      : group.interfaces,
+  );
+}
+
+function panelProbeHint(panel: UiGroup): string {
+  const probes = probesOfGroups(panel.faces);
+  if (probes.length === 0) {
+    return panel.faces.some((face) => face.enabled) ? "未配置" : "未启用";
+  }
+  const ok = probes.filter((probe) => probe.status === "ok").length;
+  return `${ok}/${probes.length}`;
+}
+
+/** 顶部分组：客户侧接口 + 平台侧接口（internal / open 作为组内两个面）。 */
+function mergeGroups(raw: OpenApiGroup[]): UiGroup[] {
+  const out: UiGroup[] = [];
+  const used = new Set<string>();
+  const gateway = raw.find((group) => group.id === "gateway");
+  if (gateway) {
+    out.push({ id: "gateway", label: gateway.label, faces: [gateway] });
+    used.add("gateway");
+  }
+  const platform = raw.find((group) => group.id === "platform");
+  if (platform) {
+    out.push({
+      id: "platform",
+      label: platform.label,
+      faces: platform.faces?.length ? platform.faces : [platform],
+    });
+    used.add("platform");
+  } else {
+    const faces = raw.filter(
+      (group) => group.id === "internal" || group.id === "open",
+    );
+    if (faces.length > 0) {
+      out.push({ id: "platform", label: "平台侧接口", faces });
+      faces.forEach((face) => used.add(face.id));
+    }
+  }
+  for (const group of raw) {
+    if (used.has(group.id)) continue;
+    out.push({
+      id: group.id,
+      label: group.label,
+      faces: group.faces?.length ? group.faces : [group],
+    });
+  }
+  return out;
+}
+
 export function OpenApiAvailabilityPage() {
   const [data, setData] = useState<OpenApiStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [section, setSection] = useState<Section>("probes");
+  const [groupId, setGroupId] = useState<string | null>(null);
   // 令牌只留在内存：不落 localStorage、不进 URL、也不打日志（刷新即清）。
   const [token, setToken] = useState("");
   const [showToken, setShowToken] = useState(false);
@@ -95,6 +185,8 @@ export function OpenApiAvailabilityPage() {
     ok: 0,
   });
   const mounted = useRef(true);
+  const { state: copyState, copy: copyAiUrl } = useCopyFeedback();
+  const aiReaderUrl = `${window.location.origin}/api/v1/interfaces/openapi.json`;
 
   const load = useCallback(async () => {
     try {
@@ -103,7 +195,9 @@ export function OpenApiAvailabilityPage() {
       setData(next);
       setError(null);
       setCheckedAt(Date.now());
-      const probes = next.interfaces;
+      const probes = next.groups?.length
+        ? probesOfGroups(next.groups)
+        : next.interfaces;
       setSamples((previous) => ({
         total: previous.total + probes.length,
         ok:
@@ -127,34 +221,65 @@ export function OpenApiAvailabilityPage() {
     };
   }, [load]);
 
-  const document: OpenApiDocument | null = data?.openapi ?? null;
-  const operations = useMemo(() => operationsOf(document), [document]);
-  // 基地址只认中心自报的 `open_public_url`：不对就先去改中心配置，页面不制造第二份地址。
-  const baseUrl = data?.base_url ?? "";
-
-  const okProbes =
-    data?.interfaces.filter((probe) => probe.status === "ok").length ?? 0;
-  const probeCount = data?.interfaces.length ?? 0;
+  const groups = useMemo<UiGroup[]>(() => {
+    const raw = data?.groups?.length ? data.groups : data ? [fallbackGroup(data)] : [];
+    return mergeGroups(raw);
+  }, [data]);
+  const activePanel = useMemo(
+    () => groups.find((group) => group.id === groupId) ?? groups[0] ?? null,
+    [groups, groupId],
+  );
+  const displayGroup = useMemo<OpenApiGroup | null>(() => {
+    if (!activePanel) return null;
+    if (activePanel.faces.length === 1) return activePanel.faces[0];
+    const first = activePanel.faces[0];
+    return {
+      ...first,
+      id: activePanel.id,
+      label: activePanel.label,
+      enabled: activePanel.faces.some((face) => face.enabled),
+      listen_addr: null,
+      base_url: null,
+      interfaces: activePanel.faces.flatMap((face) => face.interfaces),
+      faces: activePanel.faces,
+    };
+  }, [activePanel]);
+  const openFace = useMemo(
+    () => activePanel?.faces.find((face) => face.id === "open") ?? null,
+    [activePanel],
+  );
+  const operations = useMemo(
+    () =>
+      (activePanel?.faces ?? [])
+        .flatMap((face, faceIndex) =>
+          operationsOf(face.openapi).map((entry) => ({
+            ...entry,
+            face,
+            faceIndex,
+          })),
+        )
+        .sort(
+          (left, right) =>
+            left.faceIndex - right.faceIndex ||
+            left.path.localeCompare(right.path),
+        ),
+    [activePanel],
+  );
   const availability =
     samples.total === 0 ? null : Math.round((samples.ok / samples.total) * 100);
-  // 未配置开放面时，「0/0 项正常」会被读成故障；这时如实说「未配置」。
-  const probeHint = data
-    ? probeCount === 0
-      ? "未配置"
-      : `${okProbes}/${probeCount}`
+  // 未配置时，「0/0 项正常」会被读成故障；这时如实说「未配置 / 未启用」。
+  const probeHint = activePanel
+    ? panelProbeHint(activePanel)
     : loading
       ? "读取中…"
       : "暂无结果";
 
   return (
-    <PageShell
-      title="接口可用性"
-      summary="第三方调查 API 的现场自查：开放面 listener 与调查路由是否真的可用，以及当前版本的接口清单与 curl 示例。"
-    >
+    <PageShell title="接口可用性">
       {/* ErrorBanner 自带与页头一致的宽度口径，所以放在内容块外面，避免被二次收窄。 */}
       {error ? (
         <ErrorBanner>
-          读取开放面状态失败：{error}
+          读取接口状态失败：{error}
           <button
             type="button"
             className={styles.linkButton}
@@ -166,46 +291,97 @@ export function OpenApiAvailabilityPage() {
       ) : null}
 
       <div className={styles.content}>
-        <div className={styles.tabBar}>
-          <div
-            className={styles.tabs}
-            role="tablist"
-            aria-label="接口可用性视图"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === "probes"}
-              className={`${styles.tab} ${section === "probes" ? styles.tabActive : ""}`}
-              onClick={() => setSection("probes")}
+        <div className={styles.toolbar}>
+          {groups.length > 0 ? (
+            <div
+              className={styles.groupTabs}
+              role="tablist"
+              aria-label="接口分组"
             >
-              接口状态
-              <span className={styles.tabHint}>{probeHint}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === "api"}
-              className={`${styles.tab} ${section === "api" ? styles.tabActive : ""}`}
-              onClick={() => setSection("api")}
+              {groups.map((panel) => (
+                <button
+                  key={panel.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={activePanel?.id === panel.id}
+                  className={`${styles.groupTab} ${activePanel?.id === panel.id ? styles.groupTabActive : ""}`}
+                  onClick={() => setGroupId(panel.id)}
+                >
+                  {panel.label}
+                  <span className={styles.tabHint}>{panelProbeHint(panel)}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span />
+          )}
+          <div className={styles.toolbarRight}>
+            <div
+              className={styles.viewTabs}
+              role="tablist"
+              aria-label="接口可用性视图"
             >
-              接口定义
-              <span className={styles.tabHint}>
-                {operations.length > 0 ? `${operations.length} 个` : "—"}
-              </span>
-            </button>
-          </div>
-          <div className={styles.tabMeta}>
-            <span>每 {REFRESH_MS / 1000} 秒自动复查</span>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={section === "probes"}
+                className={`${styles.viewTab} ${section === "probes" ? styles.viewTabActive : ""}`}
+                onClick={() => setSection("probes")}
+              >
+                接口状态
+                <span className={styles.tabHint}>{probeHint}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={section === "api"}
+                className={`${styles.viewTab} ${section === "api" ? styles.viewTabActive : ""}`}
+                onClick={() => setSection("api")}
+              >
+                接口定义
+                <span className={styles.tabHint}>
+                  {operations.length > 0 ? `${operations.length} 个` : "—"}
+                </span>
+              </button>
+            </div>
             <button
               type="button"
               className={styles.button}
-              title="重新读取开放面探活与接口清单"
+              title="重新读取接口探活与接口清单"
               onClick={() => void load()}
             >
               刷新
             </button>
           </div>
+        </div>
+
+        <div className={styles.aiCard}>
+          <div className={styles.aiCardHead}>
+            <div className={styles.aiCardText}>
+              <span className={styles.aiCardTitle}>AI 阅读</span>
+              <p className={styles.aiCardDesc}>
+                写给 AI / 客户端生成器的机器可读接口契约（OpenAPI 3.1 JSON，无需令牌）。
+              </p>
+            </div>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => void copyAiUrl(aiReaderUrl)}
+            >
+              {copyState === "ok"
+                ? "已复制"
+                : copyState === "failed"
+                  ? "复制失败"
+                  : "复制地址"}
+            </button>
+          </div>
+          <input
+            className={`${styles.input} ${styles.inputReadonly} ${styles.aiInput}`}
+            value={aiReaderUrl}
+            readOnly
+            aria-readonly="true"
+            onFocus={(event) => event.currentTarget.select()}
+          />
         </div>
 
         {loading && !data ? (
@@ -214,91 +390,89 @@ export function OpenApiAvailabilityPage() {
           </SectionCard>
         ) : null}
 
-        {section === "probes" && data ? (
+        {section === "probes" && displayGroup ? (
           <ProbeSection
-            data={data}
+            group={displayGroup}
             availability={availability}
             checkedAt={checkedAt}
             samples={samples}
           />
         ) : null}
 
-        {section === "api" ? (
-          <SectionCard
-            title="接口清单"
-            subtitle={
-              document
-                ? `接口清单由中心自己输出（OpenAPI ${document.openapi}，v${document.info.version}）。`
-                : "接口清单来自后端 GET /api/v1/admin/open-api；拿不到时先看「接口状态」。"
-            }
-          >
+        {section === "api" && activePanel && displayGroup ? (
+          <SectionCard title={`${activePanel.label}清单`}>
             <div className={styles.baseRow}>
-              <div className={styles.baseField}>
-                <span className={styles.label}>调用基地址（curl 示例用）</span>
-                <input
-                  className={`${styles.input} ${styles.inputReadonly}`}
-                  value={baseUrl}
-                  readOnly
-                  aria-readonly="true"
-                  placeholder="未配置 server.open_public_url"
-                  title="来自中心配置的 open_public_url；页面不可修改"
-                />
-              </div>
-              <div className={styles.baseField}>
-                <span className={styles.label}>
-                  API token
-                  <button
-                    type="button"
-                    className={styles.linkButton}
-                    onClick={() => setShowToken((value) => !value)}
-                  >
-                    {showToken ? "隐藏" : "显示"}
-                  </button>
-                </span>
-                <input
-                  className={styles.input}
-                  type={showToken ? "text" : "password"}
-                  value={token}
-                  placeholder="wcr_…（wist-cred 签发，需 api 角色）"
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(event) => setToken(event.target.value)}
-                />
-              </div>
+              {activePanel.faces.map((face) => (
+                <Fragment key={face.id}>
+                  <div className={styles.baseField}>
+                    <span className={styles.label}>
+                      {activePanel.faces.length > 1
+                        ? `${face.label}基地址`
+                        : "调用基地址（curl 示例用）"}
+                    </span>
+                    <input
+                      className={`${styles.input} ${styles.inputReadonly}`}
+                      value={face.base_url ?? ""}
+                      readOnly
+                      aria-readonly="true"
+                      placeholder={
+                        face.id === "gateway"
+                          ? "未配置 server.public_url"
+                          : face.id === "internal"
+                            ? "未配置 server.internal_addr"
+                            : "未配置 server.open_public_url"
+                      }
+                      title="来自中心配置；页面不可修改"
+                    />
+                  </div>
+                  {face.id === "open" ? (
+                    <div className={styles.baseField}>
+                      <span className={styles.label}>
+                        {activePanel.faces.length > 1 ? "第三方开放面 API token" : "API token"}
+                        <button
+                          type="button"
+                          className={styles.linkButton}
+                          onClick={() => setShowToken((value) => !value)}
+                        >
+                          {showToken ? "隐藏" : "显示"}
+                        </button>
+                      </span>
+                      <input
+                        className={styles.input}
+                        type={showToken ? "text" : "password"}
+                        value={token}
+                        placeholder="wcr_…（wist-cred 签发，需 api 角色）"
+                        autoComplete="off"
+                        spellCheck={false}
+                        onChange={(event) => setToken(event.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <div className={styles.baseField}>
+                      <span className={styles.label}>
+                        {activePanel.faces.length > 1 ? `${face.label}鉴权` : "调用鉴权"}
+                      </span>
+                      <input
+                        className={`${styles.input} ${styles.inputReadonly}`}
+                        value={face.auth.label}
+                        readOnly
+                        aria-readonly="true"
+                        title="来自后端接口分组描述"
+                      />
+                    </div>
+                  )}
+                </Fragment>
+              ))}
               <div className={styles.metaRow}>
                 <Badge tone={operations.length > 0 ? "blue" : "gray"}>
                   {operations.length > 0
                     ? `${operations.length} 个接口`
                     : "无清单"}
                 </Badge>
-                {data ? (
-                  <span className={styles.configLine}>
-                    令牌角色{" "}
-                    <code className={styles.mono}>{data.required_role}</code>
-                    <span className={styles.dot}>·</span>
-                    凭据服务 {data.credentials_enabled ? "已启用" : "未启用"}
-                  </span>
-                ) : null}
               </div>
             </div>
 
-            <p className={styles.note}>
-              调用鉴权：<code className={styles.mono}>/api/v1/open/**</code> 全部需要{" "}
-              <code className={styles.mono}>authorization: Bearer wcr_…</code>
-              （由 <code className={styles.mono}>wist-cred</code> 签发），角色{" "}
-              <code className={styles.mono}>{data?.required_role ?? "api"}</code>；
-              带该角色即可调全部被调查机器（本期不做按凭据的机器范围限制，
-              <code className={styles.mono}>resources</code> 写了也不生效）。
-              上面那个 token 只活在<b>本页内存</b>（不写 localStorage、不进 URL、不打日志），
-              刷新即清 —— 「执行自检」把它交给中心，由中心在本机回环调用开放面。
-            </p>
-
-            <SelfCheck
-              token={token}
-              enabled={data ? data.enabled : null}
-            />
-
-            {data && !data.base_url ? (
+            {openFace && !openFace.base_url ? (
               <p className={styles.note}>
                 开放面还没有对外地址 —— 配{" "}
                 <code className={styles.mono}>CENTER_OPEN_DOMAIN</code>（只给域名，按端口派生）或{" "}
@@ -307,55 +481,31 @@ export function OpenApiAvailabilityPage() {
               </p>
             ) : null}
 
-            {operations.length > 0 && document ? (
+            {operations.length > 0 ? (
               <div className={styles.apiList}>
-                {operations.map(({ path, method, operation }) => (
+                {operations.map(({ path, method, operation, face }) => (
                   <OperationCard
-                    key={`${method}:${path}`}
+                    key={`${face.id}:${method}:${path}`}
                     path={path}
                     method={method}
                     operation={operation}
-                    document={document}
-                    baseUrl={baseUrl}
-                    requiredRole={data?.required_role}
+                    document={face.openapi}
+                    baseUrl={face.base_url ?? ""}
+                    auth={face.auth}
+                    requiredRole={face.required_role ?? face.auth.required_role}
                   />
                 ))}
               </div>
             ) : (
               <p className={styles.empty}>
-                这个中心版本还没有输出开放面接口清单。
+                这个中心版本还没有输出{activePanel.label}清单。
               </p>
             )}
 
-            <p className={styles.note}>
-              令牌由 <code className={styles.mono}>wist-cred</code> 为第三方签发
-              （<code className={styles.mono}>audience = wist-center</code>、
-              <code className={styles.mono}>roles = api</code>{" "}
-              即可调全部被调查机器）。下面的<b>调用示例</b>统一写成{" "}
-              <code className={styles.mono}>
-                {'"authorization: Bearer ${WCR_TOKEN}"'}
-              </code>
-              ，在自己的终端里先灌进去再跑；页内「执行自检」用的是上面那个 token 输入框：
-            </p>
+            {openFace ? (
+              <SelfCheck token={token} enabled={openFace.enabled} />
+            ) : null}
 
-            <pre className={styles.code}>
-              {
-                "read -rs WCR_TOKEN && export WCR_TOKEN   # 不回显，也不进 shell history"
-              }
-            </pre>
-
-            <p className={styles.note}>
-              不要直接把令牌拼进命令行：那会留在{" "}
-              <code className={styles.mono}>~/.zsh_history</code> 里，
-              运行期间也会出现在 <code className={styles.mono}>ps</code>{" "}
-              输出中。也不要把令牌写进工单或截图。
-            </p>
-
-            <p className={styles.note}>
-              报告正文不在中心：调查成功后按返回的{" "}
-              <code className={styles.mono}>evidence.cmd_id</code> 去{" "}
-              <code className={styles.mono}>wist-field</code> 取。
-            </p>
           </SectionCard>
         ) : null}
       </div>
@@ -364,18 +514,18 @@ export function OpenApiAvailabilityPage() {
 }
 
 function ProbeSection({
-  data,
+  group,
   availability,
   checkedAt,
   samples,
 }: {
-  data: OpenApiStatus;
+  group: OpenApiGroup;
   availability: number | null;
   checkedAt: number | null;
   samples: { total: number; ok: number };
 }) {
-  const probeCount = data.interfaces.length;
-  const okCount = data.interfaces.filter(
+  const probeCount = group.interfaces.length;
+  const okCount = group.interfaces.filter(
     (probe) => probe.status === "ok",
   ).length;
   const probeToneValue =
@@ -383,51 +533,87 @@ function ProbeSection({
 
   return (
     <SectionCard
-      title="接口状态"
-      subtitle="前两条由中心回环探活；TLS 那条按对外主机名校验证书（连接仍由中心在本机发起，不依赖浏览器直连）。"
+      title={`${group.label}状态`}
+      subtitle="由中心在本机回环探活 listener 与路由闸门，不依赖浏览器直连。"
     >
       {probeCount === 0 ? (
         <div className={styles.emptyState}>
-          <p className={styles.emptyTitle}>开放面未配置</p>
-          <p className={styles.emptyBody}>
-            中心的 <code className={styles.mono}>server.open_addr</code>{" "}
-            为空，这一版没有可探活的目标。
+          <p className={styles.emptyTitle}>
+            {group.enabled ? `${group.label}暂无可探活目标` : `${group.label}未启用`}
           </p>
-          <ol className={styles.steps}>
-            <li>
-              配置 <code className={styles.mono}>server.open_addr</code>
-              （开放面监听地址）； 给第三方看的对外地址是{" "}
-              <code className={styles.mono}>server.open_public_url</code>。
-            </li>
-            <li>
-              重启中心。此后本页会出现 listener
-              与调查路由两项探活，并按上面节奏自动复查。
-            </li>
-          </ol>
+          <p className={styles.emptyBody}>
+            {group.faces && group.faces.length > 1 ? (
+              <>
+                平台服务面与第三方开放面都没有可探活目标，请检查{" "}
+                <code className={styles.mono}>server.internal_addr</code> /{" "}
+                <code className={styles.mono}>server.open_addr</code>。
+              </>
+            ) : group.id === "internal" ? (
+              <>
+                中心的 <code className={styles.mono}>server.internal_addr</code>{" "}
+                为空，平台服务面没有独立的 listener。
+              </>
+            ) : group.id === "open" ? (
+              <>
+                中心的 <code className={styles.mono}>server.open_addr</code>{" "}
+                为空，这一版没有可探活的目标。
+              </>
+            ) : (
+              <>
+                请确认 <code className={styles.mono}>server.listen_addr</code> 与路由配置。
+              </>
+            )}
+          </p>
+          {group.id !== "gateway" &&
+          !(group.faces && group.faces.length > 1) ? (
+            <ol className={styles.steps}>
+              <li>
+                配置{" "}
+                <code className={styles.mono}>
+                  {group.id === "internal" ? "server.internal_addr" : "server.open_addr"}
+                </code>
+                （{group.id === "internal" ? "平台服务" : "开放面"}监听地址）。
+              </li>
+              <li>重启中心。此后本页会出现 listener 与路由两项探活，并按上面节奏自动复查。</li>
+            </ol>
+          ) : null}
         </div>
       ) : (
         <>
           <div className={styles.statusBar}>
-            <Badge tone={data.enabled ? "green" : "gray"}>
-              {data.enabled ? "开放面已启用" : "开放面未启用"}
+            <Badge tone={group.enabled ? "green" : "gray"}>
+              {group.enabled ? `${group.label}已启用` : `${group.label}未启用`}
             </Badge>
-            {data.listen_addr ? (
-              <span className={styles.chip}>
-                监听 <code className={styles.mono}>{data.listen_addr}</code>
-              </span>
-            ) : null}
-            {data.base_url ? (
-              <span className={styles.chip}>
-                对外地址 <code className={styles.mono}>{data.base_url}</code>
-              </span>
-            ) : null}
+            {group.faces && group.faces.length > 1 ? (
+              group.faces.map((face) => (
+                <span key={face.id} className={styles.chip}>
+                  {face.label}{" "}
+                  <code className={styles.mono}>
+                    {face.base_url ?? face.listen_addr ?? (face.enabled ? "未配置地址" : "未启用")}
+                  </code>
+                </span>
+              ))
+            ) : (
+              <>
+                {group.listen_addr ? (
+                  <span className={styles.chip}>
+                    监听 <code className={styles.mono}>{group.listen_addr}</code>
+                  </span>
+                ) : null}
+                {group.base_url ? (
+                  <span className={styles.chip}>
+                    对外地址 <code className={styles.mono}>{group.base_url}</code>
+                  </span>
+                ) : null}
+              </>
+            )}
           </div>
 
           <div className={styles.metrics}>
             <MetricCard
               label="探活项"
               value={`${okCount}/${probeCount}`}
-              hint="listener 与调查路由，中心回环自查"
+              hint="listener 与路由闸门，中心回环自查"
               tone={probeToneValue}
             />
             <MetricCard
@@ -455,12 +641,10 @@ function ProbeSection({
                 </tr>
               </thead>
               <tbody>
-                {data.interfaces.map((probe) => (
+                {group.interfaces.map((probe) => (
                   <tr key={probe.id}>
                     <td>
                       <div className={styles.probeLabel}>{probe.label}</div>
-                      {/* 前两条是**本机回环**打出去的：地址既不是对外地址，也不代表第三方能用。
-                          TLS 那条按对外主机名校验证书（连接仍由中心发起），标成「对外地址」。 */}
                       <div className={styles.probeUrl}>
                         <span
                           className={styles.loopbackTag}
@@ -502,6 +686,7 @@ function OperationCard({
   operation,
   document,
   baseUrl,
+  auth,
   requiredRole,
 }: {
   path: string;
@@ -509,6 +694,7 @@ function OperationCard({
   operation: OpenApiOperation;
   document: OpenApiDocument;
   baseUrl: string;
+  auth?: OpenApiGroupAuth;
   requiredRole?: string;
 }) {
   const parameters = parameterRows(operation, document);
@@ -516,7 +702,7 @@ function OperationCard({
   const fields = media ? schemaFields(media.schema, document) : [];
   const example = requestBodyExample(operation, document);
   const secured = isSecured(operation, document);
-  const curl = curlForOperation({ method, path, baseUrl, example });
+  const curl = curlForOperation({ method, path, baseUrl, example, auth });
 
   return (
     <details className={styles.operation}>
@@ -528,7 +714,9 @@ function OperationCard({
         ) : null}
         {secured ? (
           <span className={styles.lock}>
-            需要令牌{requiredRole ? ` · 角色 ${requiredRole}` : ""}
+            {auth?.scheme === "mtls"
+              ? "需要 mTLS 客户端证书"
+              : `需要令牌${requiredRole ? ` · 角色 ${requiredRole}` : ""}`}
           </span>
         ) : null}
       </summary>

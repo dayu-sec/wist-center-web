@@ -3824,6 +3824,37 @@ export interface OpenApiInterface {
   checked_at_ms: number;
 }
 
+/** 接口分组的鉴权描述（页面据此拼 curl 示例）。 */
+export interface OpenApiGroupAuth {
+  scheme: string;
+  label: string;
+  token_var?: string;
+  cert_var?: string;
+  key_var?: string;
+  required_role?: string;
+}
+
+/** 一个接口面：客户侧 / 平台服务面 / 开放面。 */
+export interface OpenApiGroup {
+  id: string;
+  label: string;
+  description?: string;
+  prefix?: string;
+  enabled: boolean;
+  listen_addr: string | null;
+  base_url: string | null;
+  auth: OpenApiGroupAuth;
+  required_role?: string;
+  credentials_enabled?: boolean;
+  checked_at_ms: number;
+  interfaces: OpenApiInterface[];
+  openapi: OpenApiDocument;
+  openapi_url?: string | null;
+  llms_txt_url?: string | null;
+  /** 合并分组下的子面（平台侧接口 = internal + open）。 */
+  faces?: OpenApiGroup[];
+}
+
 export interface OpenApiStatus {
   enabled: boolean;
   listen_addr: string | null;
@@ -3833,6 +3864,8 @@ export interface OpenApiStatus {
   checked_at_ms: number;
   interfaces: OpenApiInterface[];
   openapi: OpenApiDocument;
+  /** 客户侧接口 / 平台侧接口（组内 faces = 平台服务面 + 第三方开放面）。 */
+  groups?: OpenApiGroup[];
 }
 
 /** 开放面自述：探活结果 + OpenAPI 清单（中心自己输出）。 */

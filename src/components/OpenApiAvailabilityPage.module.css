@@ -9,71 +9,145 @@
   margin: 0 auto;
 }
 
-/* 页签条：左侧分段控件，右侧复查节奏与刷新，填满横向留白。 */
-.tabBar {
+/* 顶部「AI 阅读」卡片：公开的机器可读接口契约地址 + 一键复制。 */
+.aiCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.aiCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.aiCardText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aiCardTitle {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.aiCardDesc {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.aiInput {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* 顶部工具栏：左侧选接口分组，右侧切视图 + 刷新。 */
+.toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.toolbarRight {
+  display: inline-flex;
+  align-items: center;
   gap: 10px;
 }
 
-.tabs {
+.groupTabs {
   display: inline-flex;
-  gap: 2px;
-  padding: 3px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.groupTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
 }
 
-.tab {
+.groupTab:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.groupTabActive {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.viewTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.viewTab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  height: 28px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: none;
+  background: transparent;
   color: var(--text-3);
   font-family: var(--font);
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
-.tab:hover {
+.viewTab:hover {
   color: var(--text);
 }
 
-.tabActive {
-  border-color: var(--accent-border);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+.viewTabActive {
+  background: var(--accent-soft);
   color: var(--text);
+  font-weight: 600;
 }
 
 .tabHint {
-  padding: 0 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  color: var(--text-3);
+  color: var(--text-4);
   font-family: var(--font-mono);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 
-.tabActive .tabHint {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  color: var(--text);
-}
-
-.tabMeta {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text-4);
-  font-size: 11.5px;
+.groupTabActive .tabHint,
+.viewTabActive .tabHint {
+  color: var(--text-3);
 }
 
 /* 状态行：一键一值，比原来一串同权重 inline 文本好扫。 */

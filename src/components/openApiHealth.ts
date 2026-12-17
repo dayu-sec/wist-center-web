@@ -127,9 +127,17 @@ export function isSecured(
   return (operation.security ?? document?.security ?? []).length > 0;
 }
 
+/** curl 示例的鉴权方式：mtls = 客户端证书；bearer = Authorization 头。 */
+export interface CurlAuth {
+  scheme?: string;
+  tokenVar?: string;
+  certVar?: string;
+  keyVar?: string;
+}
+
 /** 一个接口的 curl 示例。路径参数写成 `<id>`，看得出是占位符。
  *
- * 令牌**永远**写成 `${WCR_TOKEN}`，不拼明文：示例要能随手复制安全。
+ * 令牌**永远**写成 `${WCR_TOKEN}`（或分组指定的环境变量），不拼明文：示例要能随手复制安全。
  * 把真值拼进命令行会落到 shell history（`~/.zsh_history`）和 `ps` 输出里，
  * 而页面自己又要求「令牌别写进工单或截图」—— 两边口径不能打架。
  * 取值方式见页面提示（`read -rs WCR_TOKEN`）。
@@ -139,11 +147,13 @@ export function curlForOperation({
   path,
   baseUrl,
   example,
+  auth,
 }: {
   method: string;
   path: string;
   baseUrl: string;
   example?: string | null;
+  auth?: CurlAuth;
 }): string {
   const base = baseUrl.trim().replace(/\/+$/, "");
   const target = `${base || "https://<开放面地址>"}${path.replace(
@@ -151,10 +161,23 @@ export function curlForOperation({
     "<$1>",
   )}`;
   const lines = [`curl -s -X ${method.toUpperCase()} '${target}'`];
-  lines.push('  -H "authorization: Bearer ${WCR_TOKEN}"');
-  if (method.toLowerCase() === "post") {
+  const scheme = auth?.scheme ?? "bearer";
+  if (scheme === "mtls") {
+    const certVar = auth?.certVar ?? "GATEWAY_CLIENT_CERT";
+    const keyVar = auth?.keyVar ?? "GATEWAY_CLIENT_KEY";
+    lines.push(`  --cert "\${${certVar}}"`);
+    lines.push(`  --key "\${${keyVar}}"`);
+  } else {
+    const tokenVar = auth?.tokenVar ?? "WCR_TOKEN";
+    lines.push(`  -H "authorization: Bearer \${${tokenVar}}"`);
+  }
+  const lower = method.toLowerCase();
+  if (lower === "post" || lower === "put") {
     lines.push("  -H 'content-type: application/json'");
-    lines.push("  -H 'idempotency-key: <uuid>'");
+    const openStyle = !auth || auth.tokenVar === undefined || auth.tokenVar === "WCR_TOKEN";
+    if (lower === "post" && scheme !== "mtls" && openStyle) {
+      lines.push("  -H 'idempotency-key: <uuid>'");
+    }
     if (example) lines.push(`  -d '${example}'`);
   }
   return lines.join(" \\\n");

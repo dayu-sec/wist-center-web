@@ -228,4 +228,25 @@ assert(
   `响应摘要缺 202：${responseSummary(post)}`,
 );
 
+// 6) 分组鉴权：客户侧用 mTLS 客户端证书，平台服务面用 bearer 环境变量。
+const mtlsCurl = curlForOperation({
+  method: "get",
+  path: "/api/v1/gateway/commands",
+  baseUrl: "https://gw.example.com",
+  auth: { scheme: "mtls", certVar: "GATEWAY_CLIENT_CERT", keyVar: "GATEWAY_CLIENT_KEY" },
+});
+assert(mtlsCurl.includes('--cert "${GATEWAY_CLIENT_CERT}"'), mtlsCurl);
+assert(mtlsCurl.includes('--key "${GATEWAY_CLIENT_KEY}"'), mtlsCurl);
+assert(!mtlsCurl.includes("authorization:"), "mTLS 示例不应带 bearer 头");
+
+const internalCurl = curlForOperation({
+  method: "put",
+  path: "/api/v1/open/atlas/snapshots/{kind}",
+  baseUrl: "https://internal.example.com",
+  auth: { scheme: "bearer", tokenVar: "CENTER_TOKEN" },
+});
+assert(internalCurl.includes("authorization: Bearer ${CENTER_TOKEN}"), internalCurl);
+assert(internalCurl.includes("/api/v1/open/atlas/snapshots/<kind>"), internalCurl);
+assert(!internalCurl.includes("idempotency-key"), "平台服务面示例不应带开放面幂等键");
+
 console.log("open-api-health: ok");
