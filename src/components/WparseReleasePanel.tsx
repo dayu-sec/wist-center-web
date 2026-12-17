@@ -8,6 +8,7 @@ import {
   useWparseTags,
 } from "../hooks";
 import { GatewayOnlineStatusBadge } from "./GatewayOnlineStatusBadge";
+import { VersionTabs } from "./VersionTabs";
 import planStyles from "./PlanForm.module.css";
 import { Badge, ErrorBanner, PrimaryButton, ReceiptCard, SectionCard, formatDateTime } from "./ui";
 import styles from "./WparseReleasePanel.module.css";
@@ -29,11 +30,9 @@ import {
 export function WparseReleasePanel({
   repoName,
   title,
-  subtitle,
 }: {
   repoName: string;
   title: string;
-  subtitle: string;
 }) {
   const repos = useWparseRepos();
   const repo = repos.data?.repos.find((item) => item.name === repoName);
@@ -124,7 +123,7 @@ export function WparseReleasePanel({
   const result = publish.data;
 
   return (
-    <SectionCard title={title} subtitle={subtitle}>
+    <SectionCard title={title}>
       {repos.isLoading ? (
         <div className={planStyles.empty}>正在读取发布入口配置…</div>
       ) : repos.isError && !repos.data ? (
@@ -166,9 +165,16 @@ export function WparseReleasePanel({
             <div className={planStyles.block}>
               <div className={planStyles.blockHeader}>
                 <span className={planStyles.blockTitle}>版本 tag</span>
-                <span className={planStyles.sectionNote}>
-                  从仓库 tag 列表里选；发布前服务端会再校验一次并记录 commit
-                </span>
+                {manualOnly ? null : (
+                  <button
+                    type="button"
+                    className={styles.refreshButton}
+                    onClick={() => void tags.refresh()}
+                    disabled={tags.isFetching}
+                  >
+                    {tags.isFetching ? "刷新中…" : "刷新"}
+                  </button>
+                )}
               </div>
 
               {tags.isLoading && !manualOnly ? (
@@ -184,31 +190,12 @@ export function WparseReleasePanel({
               ) : null}
 
               {manualOnly ? null : (
-                <div className={styles.tagRow}>
-                  <select
-                    className={planStyles.input}
-                    value={tag}
-                    onChange={(event) => setTag(event.target.value)}
-                    disabled={tagOptions.length === 0}
-                  >
-                    {tagOptions.length === 0 ? (
-                      <option value="">该仓库暂无 tag</option>
-                    ) : null}
-                    {tagOptions.map((item) => (
-                      <option key={item.tag} value={item.tag}>
-                        {item.tag}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className={styles.refreshButton}
-                    onClick={() => void tags.refresh()}
-                    disabled={tags.isFetching}
-                  >
-                    {tags.isFetching ? "刷新中…" : "刷新"}
-                  </button>
-                </div>
+                <VersionTabs
+                  versions={tagOptions.map((item) => item.tag)}
+                  value={tag}
+                  onChange={setTag}
+                  emptyLabel="该仓库暂无 tag"
+                />
               )}
 
               {!manual && selectedMeta ? (
@@ -251,9 +238,6 @@ export function WparseReleasePanel({
               <div className={planStyles.blockHeader}>
                 <span className={planStyles.blockTitle}>
                   目标网关（已选 {selectedIds.size} 台）
-                </span>
-                <span className={planStyles.sectionNote}>
-                  默认勾选在线网关；最多 {maxTargets} 台，离线网关 60s 内未执行会过期
                 </span>
               </div>
               {tooManyTargets ? (

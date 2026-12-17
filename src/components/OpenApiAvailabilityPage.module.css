@@ -1,4 +1,4 @@
-/* 接口可用性页：内容块对齐页头 + 分段页签 + KPI 磁贴 + 探活表 / 接口卡片。 */
+/* 接口说明页：内容块对齐页头 + 分段页签 + KPI 磁贴 + 探活表 / 接口卡片。 */
 
 .content {
   display: flex;
@@ -280,6 +280,20 @@
 .resultBad {
   background: var(--crit-soft);
   color: var(--crit);
+}
+
+/* 自检里的“错误测试区”：预期失败的检查单独摆出来，避免误读成故障。 */
+.errorTests {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.errorTestsHead {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
 }
 
 .baseField {

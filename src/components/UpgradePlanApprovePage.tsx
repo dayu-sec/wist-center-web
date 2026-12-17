@@ -136,10 +136,7 @@ export function UpgradePlanApprovePage() {
   }
 
   return (
-    <PageShell
-      title="发布执行"
-      summary="批准计划进入第一阶段，或按闸门人工推进到下一阶段（金丝雀段一律人工确认）；已失败的计划可按失败目标重派补跑计划，终结的计划可归档收起（可恢复）。失败记录仍可在顶部批量清理。"
-    >
+    <PageShell title="发布执行">
       {isLoading && plans.length === 0 ? <LoadingDots /> : null}
       {plans.length > 0 ? (
         <div

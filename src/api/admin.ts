@@ -3879,7 +3879,7 @@ export interface OpenApiExeCheck {
   label: string;
   method?: string;
   path?: string;
-  expect?: number;
+  expect?: number | number[];
   http_status?: number | null;
   /** `null` = 这条被跳过了（例如库里没有可用样机）。 */
   ok?: boolean | null;

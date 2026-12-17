@@ -41,9 +41,9 @@ function describeRoute(pathname: string): RouteMeta {
     case "/upgrade-plan": // 旧地址，重定向到 /release
       return { section: "ops", crumbs: ["发布计划"] };
     case "/packages":
-      return { section: "ops", crumbs: ["安装包管理"] };
+      return { section: "ops", crumbs: ["制品管理"] };
     case "/packages/add":
-      return { section: "ops", crumbs: ["安装包录入"] };
+      return { section: "ops", crumbs: ["制品录入"] };
     default:
       return { section: "monitoring", crumbs: ["未知页面"] };
   }

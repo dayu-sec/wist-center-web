@@ -96,14 +96,7 @@ export function GatewayDetailPage() {
   const base = `/gateways/${encodeURIComponent(gatewayId)}`;
 
   return (
-    <PageShell
-      title={gateway ? `网关 ${gateway.gatewayId}` : "网关详情"}
-      summary="概览看网关状态；Agent 状态单列一页；绑定客户确定数据归属；运行时控制下发体检与重启；升级发版到这台机器。"
-    >
-      <Link to="/" className={styles.backLink}>
-        ← 返回网关态势
-      </Link>
-
+    <PageShell title={gateway ? `网关 ${gateway.gatewayId}` : "网关详情"}>
       {/* 分区（tab）而不是一页叠到底：绑定、体检/重启、升级都是"动作"，
           与"看状态"混在一页里时，动手前得先滑过整张性能卡（现场反馈「运行时控制需要独立 tab」）。 */}
       <nav className={styles.tabs} aria-label="网关详情分区">

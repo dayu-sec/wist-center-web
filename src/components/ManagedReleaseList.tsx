@@ -92,7 +92,7 @@ export function ManagedReleaseList({
         <LoadingDots />
       ) : data.length === 0 ? (
         <div className={styles.empty}>
-          还没有录入任何安装包。去「安装包录入」录入第一个。
+          还没有录入任何安装包。去「制品录入」录入第一个。
         </div>
       ) : (
         <>

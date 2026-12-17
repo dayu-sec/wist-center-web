@@ -5,41 +5,48 @@ import { AgentPackagePushPanel } from "./AgentPackagePushPanel";
 import { ApproverPackagePushPanel } from "./ApproverPackagePushPanel";
 import { KnowledgePackagePushPanel } from "./KnowledgePackagePushPanel";
 import { WparseReleasePanel } from "./WparseReleasePanel";
+import { UPGRADE_COMPONENTS } from "./releaseComponents";
 import styles from "./ReleaseWorkspace.module.css";
 
+const UPGRADE_FLOW_PREFIX = "upgrade:";
+
 type ReleaseFlow =
-  | "upgrade"
+  | `upgrade:${string}`
   | "agent-package"
   | "approver-package"
   | "knowledge"
   | "wparse-rules"
   | "wparse-infra";
 
-type Flow = { key: ReleaseFlow; name: string; tagline: string };
+type Flow = { key: ReleaseFlow; name: string; tagline?: string };
 
 /**
- * 发布方式分两组，避免把「装运行时」和「推内容 / 规则」混在一排：
- * - 运行时：① 宿主组件升级安装、② Agent 包下发、③ 审批终端包下发；
+ * 发布方式分三组，避免把「升级」「分发」和「推内容 / 规则」混在一排：
+ * - 升级：① 宿主组件升级安装；
+ * - 分发：② Agent 包下发、③ 审批终端包下发；
  * - 内容与配置：④ 知识库、⑤ wparse-rules、⑥ wparse-infra。
  */
 const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
   {
-    key: "runtime",
-    label: "运行时",
+    key: "upgrade",
+    label: "升级",
+    flows: UPGRADE_COMPONENTS.map((component) => ({
+      key: `${UPGRADE_FLOW_PREFIX}${component}` as ReleaseFlow,
+      name: component,
+    })),
+  },
+  {
+    key: "dispatch",
+    label: "分发",
     flows: [
       {
-        key: "upgrade",
-        name: "① 升级安装",
-        tagline: "stack / gops / gx / gwlinkd",
-      },
-      {
         key: "agent-package",
-        name: "② Agent 包下发",
+        name: "Agent 包下发",
         tagline: "推到网关包管理",
       },
       {
         key: "approver-package",
-        name: "③ 审批终端包下发",
+        name: "审批终端包下发",
         tagline: "推到网关审批终端包管理",
       },
     ],
@@ -48,15 +55,15 @@ const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
     key: "content",
     label: "内容与配置",
     flows: [
-      { key: "knowledge", name: "④ 知识库下发", tagline: "推到网关知识库管理" },
+      { key: "knowledge", name: "知识库下发", tagline: "推到网关知识库管理" },
       {
         key: "wparse-rules",
-        name: "⑤ wparse-rules",
+        name: "wparse-rules",
         tagline: "规则 / 模型 tag 发布",
       },
       {
         key: "wparse-infra",
-        name: "⑥ wparse-infra",
+        name: "wparse-infra",
         tagline: "配置 / infra tag 发布",
       },
     ],
@@ -73,26 +80,16 @@ const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
  * 包本身的录入/历史见「安装包管理」页。
  */
 export function ReleasePage() {
-  const [activeFlow, setActiveFlow] = useState<ReleaseFlow>("upgrade");
+  const [activeFlow, setActiveFlow] = useState<ReleaseFlow>(
+    `${UPGRADE_FLOW_PREFIX}wist-gateway-stack`,
+  );
 
   return (
-    <PageShell
-      title="发布计划"
-      summary="把中心托管的包 / 规则发出去，分两组：运行时（① 宿主组件升级安装、② Agent 包、③ 审批终端包推到网关管理）；内容与配置（④ 知识库、⑤/⑥ 选 wparse-rules / wparse-infra 的 tag 重载目标网关）。六种方式都先建计划，到「发布执行」页批准后才真正下发。"
-    >
+    <PageShell title="发布计划">
       <section className={styles.workspace}>
         <header className={styles.workspaceHeader}>
           <div>
             <h2 className={styles.workspaceTitle}>发布方式</h2>
-            <p className={styles.workspaceSubtitle}>
-              运行时（①②③）决定「装什么、怎么升 / 发什么包」：①
-              由中心直接推下去安装；② 只把包 交给网关，升不升由网关决定；③
-              把审批终端包交给网关托管，审批人从网关下载。内容与
-              配置（④⑤⑥）决定「推什么内容 / 规则」：④
-              知识库内容是否激活由计划里的开关决定； ⑤/⑥ 选中 tag
-              后同样先落一份计划，批准后由中心经 wparse-proxy
-              命令队列投给目标网关 （网关只做 relay）。
-            </p>
           </div>
         </header>
         <div className={styles.tabGroups}>
@@ -120,7 +117,7 @@ export function ReleasePage() {
                     onClick={() => setActiveFlow(flow.key)}
                   >
                     <strong>{flow.name}</strong>
-                    <span>{flow.tagline}</span>
+                    {flow.tagline ? <span>{flow.tagline}</span> : null}
                   </button>
                 ))}
               </div>
@@ -133,8 +130,11 @@ export function ReleasePage() {
           aria-labelledby={`release-tab-${activeFlow}`}
           className={styles.tabPanel}
         >
-          {activeFlow === "upgrade" ? (
-            <UpgradePlanCreatePanel />
+          {activeFlow.startsWith(UPGRADE_FLOW_PREFIX) ? (
+            <UpgradePlanCreatePanel
+              key={activeFlow}
+              component={activeFlow.slice(UPGRADE_FLOW_PREFIX.length)}
+            />
           ) : activeFlow === "agent-package" ? (
             <AgentPackagePushPanel />
           ) : activeFlow === "approver-package" ? (
@@ -142,17 +142,9 @@ export function ReleasePage() {
           ) : activeFlow === "knowledge" ? (
             <KnowledgePackagePushPanel />
           ) : activeFlow === "wparse-rules" ? (
-            <WparseReleasePanel
-              repoName="wparse-rules"
-              title="wparse-rules 发布"
-              subtitle="规则 / 模型仓库：创建计划，批准后重载目标网关的 models 分组。"
-            />
+            <WparseReleasePanel repoName="wparse-rules" title="wparse-rules 发布" />
           ) : (
-            <WparseReleasePanel
-              repoName="wparse-infra"
-              title="wparse-infra 发布"
-              subtitle="配置 / infra 仓库：创建计划，批准后重载目标网关的 infra 分组。"
-            />
+            <WparseReleasePanel repoName="wparse-infra" title="wparse-infra 发布" />
           )}
         </div>
       </section>

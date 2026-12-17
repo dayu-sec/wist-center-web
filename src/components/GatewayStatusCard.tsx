@@ -63,7 +63,9 @@ export function GatewayStatusCard({
                 <Badge tone="amber">已隔离</Badge>
               </span>
             ) : null}
-            <GatewayHealthBadge value={gateway.health} />
+            {gateway.health === "unknown" ? null : (
+              <GatewayHealthBadge value={gateway.health} />
+            )}
             <GatewayOnlineStatusBadge value={gateway.status} />
           </div>
         </div>

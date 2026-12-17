@@ -58,9 +58,6 @@ export function GatewayStatusList({
           <h2 id="gateway-status-list-title" className={styles.title}>
             网关运行状态
           </h2>
-          <p className={styles.subtitle}>
-            选择网关查看实例与 Agent 的详细运行信息
-          </p>
         </div>
         <div className={styles.headerMeta}>
           {quarantinedCount > 0 ? (

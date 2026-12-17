@@ -122,7 +122,7 @@ function JobRow({ job }: { job: AdminJob }) {
  * 任务队列：中心所有**异步后台任务**的统一读面（目前是远程包下载，后续新增的 handler
  * 不需要各自再做一页）。
  *
- * 与「安装包录入」页里的下载任务列表的区别：那里按组件过滤、只解释 release 的字段
+ * 与「制品录入」页里的下载任务列表的区别：那里按组件过滤、只解释 release 的字段
  * （取包 2/3、产物版本）；这里看的是任务本体 —— 队列、kind、主体、原始错误，用来回答
  * 「中心现在在忙什么 / 刚才那条为什么失败」。排队中的任务可以就地取消。
  */
@@ -146,19 +146,28 @@ export function JobsPage() {
     >
       <section className={styles.content}>
         <div className={styles.toolbar}>
-          <label className={styles.filter}>
-            <span>状态</span>
-            <select
-              value={state}
-              onChange={(event) => setState(event.target.value)}
-            >
-              {STATE_FILTERS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div
+            className={styles.stateTabs}
+            role="tablist"
+            aria-label="任务状态"
+          >
+            {STATE_FILTERS.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={state === item.value}
+                className={
+                  state === item.value
+                    ? `${styles.stateTab} ${styles.stateTabActive}`
+                    : styles.stateTab
+                }
+                onClick={() => setState(item.value)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
           <label className={styles.filter}>
             <span>队列</span>
             <input

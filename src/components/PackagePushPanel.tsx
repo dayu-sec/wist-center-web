@@ -19,6 +19,7 @@ import {
 import { GatewayTargetBlock } from "./GatewayTargetBlock";
 import { useDispatchableFleet } from "./useDispatchableFleet";
 import { useGatewayTargets } from "./useGatewayTargets";
+import { VersionTabs } from "./VersionTabs";
 import styles from "./PlanForm.module.css";
 
 /**
@@ -143,25 +144,15 @@ export function PackagePushPanel({
           <div className={styles.blockHeader}>
             <span className={styles.blockTitle}>{versionLabel}</span>
             <span className={styles.sectionNote}>
-              从「安装包管理」里已托管的版本中选
+              从「制品管理」里已托管的版本中选
             </span>
           </div>
-          <select
-            className={styles.input}
+          <VersionTabs
+            versions={versions}
             value={version}
-            onChange={(e) => setVersion(e.target.value)}
-          >
-            <option value="">
-              {versions.length === 0
-                ? "该组件暂无已托管版本"
-                : "请选择已托管版本"}
-            </option>
-            {versions.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
+            onChange={setVersion}
+            emptyLabel="该组件暂无已托管版本"
+          />
         </div>
 
         <GatewayTargetBlock
@@ -199,9 +190,6 @@ export function PackagePushPanel({
         <div className={styles.block}>
           <div className={styles.blockHeader}>
             <span className={styles.blockTitle}>灰度阶段</span>
-            <span className={styles.sectionNote}>
-              选阶段数即可 —— 按 1 台 → 10% → 30% → 70% → 全量的阶梯自动分配网关
-            </span>
           </div>
 
           {phaseCounts.length > 0 ? (
@@ -227,13 +215,6 @@ export function PackagePushPanel({
               ))}
             </div>
           ) : null}
-
-          <span className={styles.formNote}>
-            目标 {selected.length} 台，最多分{" "}
-            {phaseCounts.length > 0 ? phaseCounts[phaseCounts.length - 1] : 0}{" "}
-            批 —— 每段至少 1 台， 按排序后的 gateway_id
-            依次切片、互不重叠（一个网关只发一次）。推进一律人工确认。
-          </span>
 
           {phasePlan.error ? (
             <div className={styles.formError} role="alert">

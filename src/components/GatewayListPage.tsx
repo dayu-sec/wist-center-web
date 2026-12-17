@@ -53,10 +53,7 @@ export function GatewayListPage() {
   }, [uptimes]);
 
   return (
-    <PageShell
-      title="网关态势"
-      summary="查看各 WarpGateWay 实例的在线状态、版本、健康状态与最后上报时间，形成全局网关态势。"
-    >
+    <PageShell title="网关态势">
       {isError ? (
         isRateLimitedError(error) ? (
           <ErrorBanner>访问过于频繁，请稍候重试。</ErrorBanner>

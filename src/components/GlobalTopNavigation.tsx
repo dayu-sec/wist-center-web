@@ -100,7 +100,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "监控",
     items: [
       { to: "/", label: "网关态势", icon: <IconOverview />, end: true },
-      { to: "/interfaces", label: "接口可用性", icon: <IconHealth />, end: true },
+      { to: "/interfaces", label: "接口说明", icon: <IconHealth />, end: true },
     ],
   },
   {
@@ -115,10 +115,10 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "发布与升级",
     items: [
-      { to: "/packages", label: "安装包管理", icon: <IconPackage />, end: true },
+      { to: "/packages", label: "制品管理", icon: <IconPackage />, end: true },
       {
         to: "/packages/add",
-        label: "安装包录入",
+        label: "制品录入",
         icon: <IconPackageAdd />,
         end: true,
       },

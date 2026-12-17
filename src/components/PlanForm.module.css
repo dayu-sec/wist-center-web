@@ -58,6 +58,94 @@
   grid-template-columns: 1fr 1fr;
 }
 
+.targetRowSingle {
+  grid-template-columns: 1fr;
+}
+
+/* 版本选择块：alpha / beta / stable 分区，每区一行胶囊 tab。 */
+.versionGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.versionGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  --channel: var(--accent);
+  --channel-soft: var(--accent-soft);
+}
+
+/* 成熟度语义色：alpha 琥珀 / beta 蓝 / stable 绿。 */
+.versionGroup[data-channel="alpha"] {
+  --channel: var(--warn);
+  --channel-soft: var(--warn-soft);
+}
+
+.versionGroup[data-channel="beta"] {
+  --channel: var(--info);
+  --channel-soft: var(--info-soft);
+}
+
+.versionGroup[data-channel="stable"] {
+  --channel: var(--ok);
+  --channel-soft: var(--ok-soft);
+}
+
+.versionChannel {
+  flex: 0 0 52px;
+  color: var(--channel);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.versionTabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.versionTab {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.versionTab:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.versionTab:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.versionTabActive,
+.versionTabActive:hover {
+  border-color: var(--channel);
+  background: var(--channel-soft);
+  color: var(--channel);
+  font-weight: 700;
+}
+
 .targetRow:last-child {
   margin-bottom: 0;
 }

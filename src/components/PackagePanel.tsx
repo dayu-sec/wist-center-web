@@ -111,10 +111,7 @@ export function PackagePanel({ target }: { target: PackageTarget }) {
   const latestVersion = releases[0]?.version;
 
   return (
-    <SectionCard
-      title={`提交 ${target.name} 新版本`}
-      subtitle={target.subtitle}
-    >
+    <SectionCard title={`提交 ${target.name} 新版本`}>
       {platforms.length > 0 ? (
         <VariantsForm
           target={target}
@@ -1250,6 +1247,7 @@ function HistorySection({
   target: PackageTarget;
   releases: ReleasePackage[];
 }) {
+  const visibleReleases = releases.slice(0, 10);
   return (
     <div className={styles.history}>
       <div className={styles.historyHeader}>
@@ -1260,7 +1258,7 @@ function HistorySection({
         <div className={styles.historyEmpty}>暂无录入记录。</div>
       ) : (
         <div className={styles.historyList}>
-          {releases.map((record, index) => (
+          {visibleReleases.map((record, index) => (
             <div
               key={`${record.version}/${index}`}
               className={styles.historyEntry}

@@ -4,6 +4,7 @@ import {
   fetchOpenApiStatus,
   runOpenApiExe,
   type OpenApiDocument,
+  type OpenApiExeCheck,
   type OpenApiExeReport,
   type OpenApiGroup,
   type OpenApiGroupAuth,
@@ -34,7 +35,7 @@ import { useCopyFeedback } from "./copyFeedback";
 import styles from "./OpenApiAvailabilityPage.module.css";
 
 /**
- * 开放面（第三方调查 API）的「接口可用性」页。
+ * 开放面（第三方调查 API）的「接口说明」页。
  *
  * - **探活**由后端自己做（中心回环打开放面），页面只展示结果；
  * - **接口清单**来自后端 spec（`GET /api/v1/admin/open-api`），页面不维护第二份路径 / 参数；
@@ -275,7 +276,7 @@ export function OpenApiAvailabilityPage() {
       : "暂无结果";
 
   return (
-    <PageShell title="接口可用性">
+    <PageShell title="接口说明">
       {/* ErrorBanner 自带与页头一致的宽度口径，所以放在内容块外面，避免被二次收窄。 */}
       {error ? (
         <ErrorBanner>
@@ -319,7 +320,7 @@ export function OpenApiAvailabilityPage() {
             <div
               className={styles.viewTabs}
               role="tablist"
-              aria-label="接口可用性视图"
+              aria-label="接口说明视图"
             >
               <button
                 type="button"
@@ -359,9 +360,6 @@ export function OpenApiAvailabilityPage() {
           <div className={styles.aiCardHead}>
             <div className={styles.aiCardText}>
               <span className={styles.aiCardTitle}>AI 阅读</span>
-              <p className={styles.aiCardDesc}>
-                写给 AI / 客户端生成器的机器可读接口契约（OpenAPI 3.1 JSON，无需令牌）。
-              </p>
             </div>
             <button
               type="button"
@@ -532,10 +530,7 @@ function ProbeSection({
     okCount === probeCount ? "green" : okCount === 0 ? "red" : "amber";
 
   return (
-    <SectionCard
-      title={`${group.label}状态`}
-      subtitle="由中心在本机回环探活 listener 与路由闸门，不依赖浏览器直连。"
-    >
+    <SectionCard title={`${group.label}状态`}>
       {probeCount === 0 ? (
         <div className={styles.emptyState}>
           <p className={styles.emptyTitle}>
@@ -613,19 +608,16 @@ function ProbeSection({
             <MetricCard
               label="探活项"
               value={`${okCount}/${probeCount}`}
-              hint="listener 与路由闸门，中心回环自查"
               tone={probeToneValue}
             />
             <MetricCard
               label="本次会话可用率"
               value={availability === null ? "—" : `${availability}%`}
-              hint={`打开页面以来共 ${samples.total} 次探活`}
               tone={availabilityTone(availability)}
             />
             <MetricCard
               label="最近检查"
               value={checkedAtLabel(checkedAt)}
-              hint="页面打开期间每 30 秒复查一次"
             />
           </div>
 
@@ -798,6 +790,87 @@ function OperationCard({
   );
 }
 
+function expectLabel(expect: number | number[] | undefined): string | number {
+  if (expect === undefined) return "—";
+  return Array.isArray(expect) ? expect.join(" / ") : expect;
+}
+
+/** 预期结果全是 4xx/5xx 的检查属于“错误测试”（故意触发错误，验证错误路径）。 */
+function isErrorTest(item: OpenApiExeCheck): boolean {
+  if (item.expect === undefined) return false;
+  const expected = Array.isArray(item.expect) ? item.expect : [item.expect];
+  return expected.length > 0 && expected.every((code) => code >= 400);
+}
+
+function SelfCheckTable({ results }: { results: OpenApiExeCheck[] }) {
+  return (
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th>检查</th>
+            <th>方法 / 路径</th>
+            <th>期望</th>
+            <th>实际</th>
+            <th>耗时</th>
+            <th>返回体</th>
+          </tr>
+        </thead>
+        <tbody>
+          {results.map((item) => (
+            <tr key={item.id}>
+              <td>
+                <code className={styles.mono}>{item.id}</code>
+                <div className={styles.meta}>{item.label}</div>
+              </td>
+              <td className={styles.meta}>
+                {item.method ?? "—"} {item.path ?? ""}
+              </td>
+              <td>{expectLabel(item.expect)}</td>
+              <td>
+                <span
+                  className={
+                    item.ok === true
+                      ? styles.resultOk
+                      : item.ok === false
+                        ? styles.resultBad
+                        : styles.meta
+                  }
+                >
+                  {item.http_status ?? "跳过"}
+                </span>
+              </td>
+              <td>{item.latency_ms != null ? `${item.latency_ms} ms` : "—"}</td>
+              <td className={styles.meta}>
+                <div>{item.detail ?? "—"}</div>
+                {(() => {
+                  const error = bodyError(item.body);
+                  if (!error?.code) return null;
+                  const expected = item.ok === true;
+                  return (
+                    <div className={expected ? styles.meta : styles.resultBad}>
+                      {expected ? "预期错误码" : "错误码"} {error.code}
+                      {error.message ? `：${error.message}` : ""}
+                    </div>
+                  );
+                })()}
+                {item.body != null ? (
+                  <details>
+                    <summary>查看原始返回体</summary>
+                    <pre className={styles.code}>
+                      {JSON.stringify(item.body, null, 2)}
+                    </pre>
+                  </details>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** 从自检返回体里取错误码 / 消息：401 这类失败要直接可读，而不是藏在折叠里。 */
 function bodyError(body: unknown): { code?: string; message?: string } | null {
   if (!body || typeof body !== "object") return null;
@@ -811,7 +884,7 @@ function bodyError(body: unknown): { code?: string; message?: string } | null {
 }
 
 /**
- * 「执行自检」：把令牌交给**中心**，由中心在本机回环调用开放面，把六条结果摆回页面。
+ * 「执行自检」：把令牌交给**中心**，由中心在本机回环调用开放面，把七条结果摆回页面。
  *
  * 为什么不是浏览器直连：开放面绑内网 IP + 独立端口（3104），员工电脑连不到；
  * 中心只收令牌，调哪几条写死在中心里（所以它不是通用代理，也不存在"用你的 token 打任意路径"）。
@@ -832,8 +905,11 @@ function SelfCheck({
   // 按钮直接置灰并说明原因，别让人点了才看到一个像故障的状态码。
   // null = 状态还没读回来：同样不让人点，但不说「未启用」。
   const canRun = enabled === true && ready;
+  const results = report?.results ?? [];
+  const errorChecks = results.filter(isErrorTest);
+  const normalChecks = results.filter((item) => !isErrorTest(item));
   const authenticated =
-    report?.results.filter((item) => item.expect !== 401 && item.ok !== null) ?? [];
+    results.filter((item) => item.expect !== 401 && item.ok !== null) ?? [];
   const unauthorized = authenticated.filter((item) => item.http_status === 401);
   const tokenRejected =
     authenticated.length > 0 && unauthorized.length === authenticated.length;
@@ -896,69 +972,22 @@ function SelfCheck({
       ) : null}
 
       {report ? (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th>检查</th>
-                <th>方法 / 路径</th>
-                <th>期望</th>
-                <th>实际</th>
-                <th>耗时</th>
-                <th>返回体</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.results.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <code className={styles.mono}>{item.id}</code>
-                    <div className={styles.meta}>{item.label}</div>
-                  </td>
-                  <td className={styles.meta}>
-                    {item.method ?? "—"} {item.path ?? ""}
-                  </td>
-                  <td>{item.expect ?? "—"}</td>
-                  <td>
-                    <span
-                      className={
-                        item.ok === true
-                          ? styles.resultOk
-                          : item.ok === false
-                            ? styles.resultBad
-                            : styles.meta
-                      }
-                    >
-                      {item.http_status ?? "跳过"}
-                    </span>
-                  </td>
-                  <td>{item.latency_ms != null ? `${item.latency_ms} ms` : "—"}</td>
-                  <td className={styles.meta}>
-                    <div>{item.detail ?? "—"}</div>
-                    {(() => {
-                      const error = bodyError(item.body);
-                      if (!error?.code) return null;
-                      return (
-                        <div className={styles.resultBad}>
-                          错误码 {error.code}
-                          {error.message ? `：${error.message}` : ""}
-                        </div>
-                      );
-                    })()}
-                    {item.body != null ? (
-                      <details>
-                        <summary>查看原始返回体</summary>
-                        <pre className={styles.code}>
-                          {JSON.stringify(item.body, null, 2)}
-                        </pre>
-                      </details>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {normalChecks.length > 0 ? (
+            <SelfCheckTable results={normalChecks} />
+          ) : null}
+          {errorChecks.length > 0 ? (
+            <div className={styles.errorTests}>
+              <div className={styles.errorTestsHead}>
+                <span className={styles.label}>错误测试区</span>
+                <span className={styles.meta}>
+                  以下检查故意触发错误响应（如不带令牌 / 不存在的 id），用来验证鉴权闸与错误路径；实际状态命中预期即通过，返回体里的错误码不是故障。
+                </span>
+              </div>
+              <SelfCheckTable results={errorChecks} />
+            </div>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

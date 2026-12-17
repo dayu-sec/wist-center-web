@@ -90,14 +90,7 @@ export function GatewayTargetBlock({
           与版本号在中心并不存在，建出来的计划要么被拒、要么永远解析不出制品 ——
           所以这里先禁掉了提交。
         </div>
-      ) : (
-        <span className={styles.formNote}>
-          默认全选在线（已接入并上报过、未归档的网关；未接入的实例不在此列）
-          {offlineCount > 0 ? `，其中 ${offlineCount} 台明确离线默认不选` : ""}
-          。点卡片可逐台取消 / 加回 ——
-          **选中的这几台就是本次任务的范围**，灰度阶段只在其中切分。
-        </span>
-      )}
+      ) : null}
 
       {gateways.length === 0 ? (
         <div className={styles.empty}>
