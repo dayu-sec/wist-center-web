@@ -43,6 +43,15 @@ const snake = normalizeAgentDataManifest({
       acknowledged_version: 2,
       collection_status: "ok",
       collection_detail: "",
+      collection_targets: [
+        {
+          target_ref: "postgres:127.0.0.1:55432",
+          resource_ref: "host",
+          status: "failed",
+          last_error: "permission denied",
+        },
+        { target_ref: "postgres:container-abc", status: "succeeded", last_error: "" },
+      ],
       inputs: [{ kind: "MetricInterval", target: "15s" }],
     },
   ],
@@ -83,6 +92,22 @@ assert(
 );
 assert(entry.inputs[0].kind === "MetricInterval", "来源 kind 读错");
 assert(entry.inputs[0].target === "15s", "来源 target 读错");
+assert(
+  entry.collectionTargets?.length === 2,
+  `collection_targets 应归一成 2 条: ${JSON.stringify(entry.collectionTargets)}`,
+);
+assert(
+  entry.collectionTargets?.[0].targetRef === "postgres:127.0.0.1:55432",
+  "collection_targets.target_ref 没映射成 targetRef",
+);
+assert(
+  entry.collectionTargets?.[0].lastError === "permission denied",
+  "collection_targets.last_error 没映射成 lastError",
+);
+assert(
+  entry.collectionTargets?.[1].lastError === null,
+  "空 last_error 必须折成 null",
+);
 const investigation = snake.investigations[0];
 assert(
   investigation.commandId === "c-1",
@@ -107,6 +132,14 @@ const camel = normalizeAgentDataManifest({
       collectionResult: "cancelled",
       collectionReasons: [
         { kind: "missing_tool", subject: "smartctl", detail: "工具缺失" },
+      ],
+      collectionTargets: [
+        {
+          targetRef: "postgres:container-abc",
+          resourceRef: "container-abc",
+          status: "pending",
+          lastError: null,
+        },
       ],
       inputs: [],
     },
@@ -145,6 +178,14 @@ assert(
   "camelCase collectionReasons 读错",
 );
 assert(
+  camel.collection[0].collectionTargets?.[0].resourceRef === "container-abc",
+  "camelCase collectionTargets 读错",
+);
+assert(
+  camel.collection[0].collectionTargets?.[0].status === "pending",
+  "camelCase collectionTargets.status 读错",
+);
+assert(
   camel.investigations[0].judged === true,
   "缺 judged 时必须按 true 处理（老报告默认做判定）",
 );
@@ -162,6 +203,10 @@ const mixed = normalizeAgentDataManifest({
 });
 assert(mixed !== null, "坏条目不应让整份清单变 null");
 assert(mixed.collection.length === 1, "只保留对象条目");
+assert(
+  mixed.collection[0].collectionTargets === null,
+  "缺 collection_targets 应归一成 null（旧网关/旧 agentd）",
+);
 assert(mixed.investigations.length === 0, "investigations 里的非对象要丢掉");
 
 console.log("agent data manifest contract test passed");

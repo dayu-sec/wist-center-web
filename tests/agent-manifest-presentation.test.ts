@@ -43,6 +43,7 @@ function entry(
     collectionPrerequisites: structured?.prerequisites ?? null,
     collectionResult: structured?.result ?? null,
     collectionReasons: structured?.reasons ?? null,
+    collectionTargets: null,
     inputs: [],
   };
 }

@@ -147,6 +147,15 @@ export interface AgentCollectionReason {
   detail: string;
 }
 
+/** 一个采集目标的结果（指标类采集才有）。 */
+export interface AgentCollectionTarget {
+  targetRef: string;
+  resourceRef: string;
+  /** `succeeded` / `failed` / `pending`（采集器原样给的）。 */
+  status: string;
+  lastError: string | null;
+}
+
 /** 数据清单里的一条采集授权（一个采集面 = 一份常驻工作）。 */
 export interface AgentCollectionEntry {
   family: string;
@@ -166,6 +175,8 @@ export interface AgentCollectionEntry {
   collectionResult: string | null;
   /** 原因（结构化）；`null` = 旧 agentd 没报。 */
   collectionReasons: AgentCollectionReason[] | null;
+  /** 逐目标结果（指标类采集才有）；`null` = 旧 agentd / 本机未报。 */
+  collectionTargets: AgentCollectionTarget[] | null;
   inputs: AgentDataSource[];
 }
 
@@ -1721,6 +1732,28 @@ function normalizeCollectionReasons(
     });
 }
 
+function normalizeCollectionTargets(
+  payload: unknown,
+): AgentCollectionTarget[] | null {
+  if (!Array.isArray(payload)) return null;
+  return payload
+    .filter((item) => item && typeof item === "object")
+    .map((item): AgentCollectionTarget => {
+      const record = item as Record<string, unknown>;
+      return {
+        targetRef:
+          optionalString(record.target_ref ?? record.targetRef) ?? "",
+        resourceRef:
+          optionalString(record.resource_ref ?? record.resourceRef) ?? "",
+        status: optionalString(record.status) ?? "",
+        lastError:
+          emptyStringToNull(
+            optionalString(record.last_error ?? record.lastError),
+          ) ?? null,
+      };
+    });
+}
+
 export function normalizeAgentDataManifest(
   payload: unknown,
 ): AgentDataManifest | null {
@@ -1769,6 +1802,9 @@ export function normalizeAgentDataManifest(
               ),
               collectionReasons: normalizeCollectionReasons(
                 entry.collection_reasons ?? entry.collectionReasons,
+              ),
+              collectionTargets: normalizeCollectionTargets(
+                entry.collection_targets ?? entry.collectionTargets,
               ),
               inputs: Array.isArray(rawInputs)
                 ? rawInputs
@@ -1878,6 +1914,7 @@ function exampleAgentStatus(gatewayId: string): AgentStatusView[] {
             collectionPrerequisites: "ready",
             collectionResult: "success",
             collectionReasons: null,
+            collectionTargets: [{ targetRef: "host-metrics", resourceRef: "host", status: "succeeded", lastError: null }],
             inputs: [{ kind: "MetricInterval", target: "15s" }],
           },
           {
@@ -1897,6 +1934,7 @@ function exampleAgentStatus(gatewayId: string): AgentStatusView[] {
                 detail: "permission denied",
               },
             ],
+            collectionTargets: null,
             inputs: [{ kind: "FileGlob", target: "/var/log/postgresql.log" }],
           },
         ],
