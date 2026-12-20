@@ -165,10 +165,6 @@ export interface AgentCollectionEntry {
   planVersion: number;
   /** agentd 回报过的版本；`null` = 还没回报（网关侧看到的就是漂移）。 */
   acknowledgedVersion: number | null;
-  /** **兼容字段**：旧单一状态；`null` = 本机还没报过（或新 agentd 只报了新字段）。 */
-  collectionStatus: string | null;
-  /** **兼容字段**：旧版人看说明。 */
-  collectionDetail: string | null;
   /** 前置条件：`ready` / `blocked`；`null` = 旧 agentd 没报。 */
   collectionPrerequisites: string | null;
   /** 执行结果：`success` / `partial` / `failure` / `cancelled` / `pending`；`null` = 旧 agentd。 */
@@ -1781,14 +1777,6 @@ export function normalizeAgentDataManifest(
               acknowledgedVersion: optionalNumber(
                 entry.acknowledged_version ?? entry.acknowledgedVersion,
               ),
-              collectionStatus: optionalString(
-                entry.collection_status ?? entry.collectionStatus,
-              ),
-              collectionDetail: emptyStringToNull(
-                optionalString(
-                  entry.collection_detail ?? entry.collectionDetail,
-                ),
-              ),
               collectionPrerequisites: emptyStringToNull(
                 optionalString(
                   entry.collection_prerequisites ??
@@ -1909,8 +1897,6 @@ function exampleAgentStatus(gatewayId: string): AgentStatusView[] {
             status: "active",
             planVersion: 1,
             acknowledgedVersion: 1,
-            collectionStatus: "ok",
-            collectionDetail: null,
             collectionPrerequisites: "ready",
             collectionResult: "success",
             collectionReasons: null,
@@ -1923,8 +1909,6 @@ function exampleAgentStatus(gatewayId: string): AgentStatusView[] {
             status: "active",
             planVersion: 2,
             acknowledgedVersion: 1,
-            collectionStatus: "degraded",
-            collectionDetail: "/var/log/postgresql.log: permission denied",
             collectionPrerequisites: "ready",
             collectionResult: "partial",
             collectionReasons: [

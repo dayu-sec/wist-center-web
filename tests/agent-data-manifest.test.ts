@@ -41,8 +41,8 @@ const snake = normalizeAgentDataManifest({
       status: "active",
       plan_version: 2,
       acknowledged_version: 2,
-      collection_status: "ok",
-      collection_detail: "",
+      collection_prerequisites: "ready",
+      collection_result: "success",
       collection_targets: [
         {
           target_ref: "postgres:127.0.0.1:55432",
@@ -84,12 +84,11 @@ assert(
   entry.acknowledgedVersion === 2,
   `acknowledged_version 没映射: ${entry.acknowledgedVersion}`,
 );
-assert(entry.collectionStatus === "ok", `collection_status 没映射`);
-// 空白说明不是信息：必须折成 null，否则页面会渲染一段空白。
 assert(
-  entry.collectionDetail === null,
-  `空白 collection_detail 必须折成 null: ${JSON.stringify(entry.collectionDetail)}`,
+  entry.collectionPrerequisites === "ready",
+  `collection_prerequisites 没映射`,
 );
+assert(entry.collectionResult === "success", `collection_result 没映射`);
 assert(entry.inputs[0].kind === "MetricInterval", "来源 kind 读错");
 assert(entry.inputs[0].target === "15s", "来源 target 读错");
 assert(
@@ -126,8 +125,6 @@ const camel = normalizeAgentDataManifest({
       status: "paused",
       planVersion: 1,
       acknowledgedVersion: null,
-      collectionStatus: null,
-      collectionDetail: null,
       collectionPrerequisites: "blocked",
       collectionResult: "cancelled",
       collectionReasons: [
@@ -161,10 +158,6 @@ const camel = normalizeAgentDataManifest({
 });
 assert(camel !== null, "camelCase 也要能读");
 assert(camel.collection[0].workId === "w", "camelCase workId 读错");
-assert(
-  camel.collection[0].collectionStatus === null,
-  "camelCase collectionStatus 读错",
-);
 assert(
   camel.collection[0].collectionPrerequisites === "blocked",
   "camelCase collectionPrerequisites 读错",

@@ -5,6 +5,19 @@
 
 > 说明：0.1.3 之前未单独维护本文件；自 0.1.3 起记录。
 
+## [0.39.0-alpha] - 2026-12-20
+
+**采集数据清单对齐新模型：逐目标结果与去旧状态字段。**
+
+### 新增
+
+- 数据清单归一化读取 `collection_targets`（逐目标采集结果），卡片/详情排序与问题计数保持口径。
+
+### 变更
+
+- 去掉旧 `collection_status` / `collection_detail` 兼容读取；采集授权展示只消费
+  `collection_prerequisites` / `collection_result` / `collection_reasons` / `collection_targets`。
+
 ## [0.38.0-alpha] - 2026-12-18
 
 **发布页按组件分入口、版本选择改为通道页签；接口说明与制品页文案收敛。**

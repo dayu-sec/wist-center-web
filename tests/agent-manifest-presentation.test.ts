@@ -24,11 +24,10 @@ function assert(condition: unknown, message: string): asserts condition {
 
 function entry(
   family: string,
-  collectionStatus: string | null,
+  result: string | null,
   status = "active",
   structured?: {
     prerequisites?: string | null;
-    result?: string | null;
     reasons?: AgentCollectionReason[] | null;
   },
 ): AgentCollectionEntry {
@@ -38,10 +37,8 @@ function entry(
     status,
     planVersion: 1,
     acknowledgedVersion: 1,
-    collectionStatus,
-    collectionDetail: null,
     collectionPrerequisites: structured?.prerequisites ?? null,
-    collectionResult: structured?.result ?? null,
+    collectionResult: result,
     collectionReasons: structured?.reasons ?? null,
     collectionTargets: null,
     inputs: [],
@@ -63,40 +60,58 @@ function investigation(topic: string, overall: string): AgentInvestigationEntry 
   };
 }
 
-// 1) 严重度：失败 > 降级 > 未上报(null) > 未知 > 正常 > 已暂停。
-assert(collectionSeverity(entry("F", "failed")) > collectionSeverity(entry("F", "degraded")), "失败应高于降级");
-assert(collectionSeverity(entry("F", "degraded")) > collectionSeverity(entry("F", null)), "降级应高于未上报");
-assert(collectionSeverity(entry("F", null)) > collectionSeverity(entry("F", "unknown")), "未上报应高于未知");
-assert(collectionSeverity(entry("F", "unknown")) > collectionSeverity(entry("F", "ok")), "未知应高于正常");
-assert(collectionSeverity(entry("F", "ok")) > collectionSeverity(entry("F", "paused")), "正常应高于已暂停");
+// 1) 严重度：失败 > 降级 > 未上报/待观测(null) > 待就绪 > 正常 > 已暂停。
+assert(
+  collectionSeverity(entry("F", "failure")) > collectionSeverity(entry("F", "partial")),
+  "失败应高于降级",
+);
+assert(
+  collectionSeverity(entry("F", "partial")) > collectionSeverity(entry("F", null)),
+  "降级应高于未上报",
+);
+assert(
+  collectionSeverity(entry("F", null)) >
+    collectionSeverity(entry("F", "cancelled", "active", { prerequisites: "blocked" })),
+  "未上报应高于待就绪",
+);
+assert(
+  collectionSeverity(entry("F", "cancelled", "active", { prerequisites: "blocked" })) >
+    collectionSeverity(entry("F", "success")),
+  "待就绪应高于正常",
+);
+assert(
+  collectionSeverity(entry("F", "success")) > collectionSeverity(entry("F", "cancelled")),
+  "正常应高于已暂停",
+);
 
 // 2) 排序：问题面在前，暂停在最后；同严重度保持原顺序（稳定排序）。
 const sorted = sortCollectionBySeverity([
-  entry("ok-one", "ok"),
-  entry("paused-one", "paused"),
-  entry("degraded-one", "degraded"),
-  entry("failed-one", "failed"),
-  entry("ok-two", "ok"),
+  entry("ok-one", "success"),
+  entry("paused-one", "cancelled"),
+  entry("partial-one", "partial"),
+  entry("failed-one", "failure"),
+  entry("ok-two", "success"),
 ]);
 assert(
-  sorted.map((e) => e.family).join(",") === "failed-one,degraded-one,ok-one,ok-two,paused-one",
+  sorted.map((e) => e.family).join(",") ===
+    "failed-one,partial-one,ok-one,ok-two,paused-one",
   `排序不对：${sorted.map((e) => e.family).join(",")}`,
 );
 // 不改原数组（缓存里是同一份对象，排序就地改会污染别处）。
-const original = [entry("a", "ok"), entry("b", "failed")];
+const original = [entry("a", "success"), entry("b", "failure")];
 sortCollectionBySeverity(original);
 assert(original[0].family === "a", "排序不应就地修改入参");
 
-// 3) 段头/摘要计数：暂停不算问题；ok 不计数；null/unknown 都算「未上报」。
+// 3) 段头/摘要计数：暂停不算问题；success 不计数；null/pending 都算「未上报」。
 const problems = collectionProblems([
-  entry("a", "failed"),
-  entry("b", "degraded"),
-  entry("c", "degraded"),
+  entry("a", "failure"),
+  entry("b", "partial"),
+  entry("c", "partial"),
   entry("d", null),
-  entry("e", "unknown"),
-  entry("f", "ok"),
-  entry("g", "failed", "paused"),
-  entry("h", "ok", "paused"),
+  entry("e", "pending"),
+  entry("f", "success"),
+  entry("g", "failure", "paused"),
+  entry("h", "success", "paused"),
 ]);
 assert(
   problems.failed === 1 && problems.degraded === 2 && problems.unreported === 2,
@@ -125,19 +140,24 @@ const inv = investigationProblems([
 assert(inv.failed === 1 && inv.warned === 2, `调查计数不对：${JSON.stringify(inv)}`);
 
 // 6) 新模型：待就绪不是失败；部分失败仍算降级；未观测算未上报。
-const blocked = entry("blocked", null, "active", {
+const blocked = entry("blocked", "cancelled", "active", {
   prerequisites: "blocked",
-  result: "cancelled",
   reasons: [{ kind: "missing_tool", subject: "smartctl", detail: "工具缺失" }],
 });
-const partial = entry("partial", "degraded", "active", { result: "partial" });
-const pending = entry("pending", null, "active", {
-  prerequisites: "blocked",
-  result: "pending",
-});
-assert(collectionSeverity(blocked) === 2, `待就绪严重度不对：${collectionSeverity(blocked)}`);
-assert(collectionSeverity(partial) === 4, `部分失败严重度不对：${collectionSeverity(partial)}`);
-assert(collectionSeverity(pending) === 3, `待观测严重度不对：${collectionSeverity(pending)}`);
+const partial = entry("partial", "partial");
+const pending = entry("pending", "pending", "active", { prerequisites: "blocked" });
+assert(
+  collectionSeverity(blocked) === 2,
+  `待就绪严重度不对：${collectionSeverity(blocked)}`,
+);
+assert(
+  collectionSeverity(partial) === 4,
+  `部分失败严重度不对：${collectionSeverity(partial)}`,
+);
+assert(
+  collectionSeverity(pending) === 3,
+  `待观测严重度不对：${collectionSeverity(pending)}`,
+);
 const structured = collectionProblems([blocked, partial, pending]);
 assert(
   structured.failed === 0 && structured.degraded === 1 && structured.unreported === 2,
@@ -146,6 +166,10 @@ assert(
 assert(
   collectionDetailText(blocked) === "smartctl: 工具缺失",
   `原因文本不对：${collectionDetailText(blocked)}`,
+);
+assert(
+  collectionDetailText(partial) === null,
+  "没有 reasons 时原因文本必须是 null",
 );
 
 console.log("agent manifest presentation contract test passed");

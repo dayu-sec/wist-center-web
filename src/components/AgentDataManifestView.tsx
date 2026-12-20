@@ -265,21 +265,6 @@ function collectionLabel(entry: AgentCollectionEntry): string {
         ? "待就绪（等目标）"
         : "未知";
     default:
-      break;
-  }
-  // 旧 agentd：回退到单一状态。
-  switch (entry.collectionStatus) {
-    case "ok":
-      return "采集中";
-    case "degraded":
-      return "降级";
-    case "failed":
-      return "失败";
-    case "unknown":
-      return "未知";
-    case "paused":
-      return "已暂停";
-    default:
       return "未上报";
   }
 }
@@ -294,17 +279,6 @@ function collectionTone(entry: AgentCollectionEntry): string {
       return styles.toneFail;
     case "cancelled":
     case "pending":
-      return styles.toneUnknown;
-    default:
-      break;
-  }
-  switch (entry.collectionStatus) {
-    case "ok":
-      return styles.toneOk;
-    case "degraded":
-      return styles.toneWarn;
-    case "failed":
-      return styles.toneFail;
     default:
       return styles.toneUnknown;
   }
