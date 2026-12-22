@@ -19,7 +19,11 @@ const store = new Map<string, string>();
 };
 globalThis.fetch = async () => Response.json({});
 
-const { normalizeDispatchResult, normalizeInvestigationTask } = await import("../src/api/admin");
+const {
+  normalizeDispatchResult,
+  normalizeInvestigationTask,
+  buildInvestigationLaunchBody,
+} = await import("../src/api/admin");
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -103,5 +107,33 @@ assert(
   "拒绝原因要带出来",
 );
 assert(normalizeDispatchResult(null) === null, "没有回执就是 null");
+
+// 5) 下发请求体：snake_case + 按题过滤（跨题参数不能带出去）。
+const diskBody = buildInvestigationLaunchBody({
+  topic: "disk",
+  top: 5,
+  minSize: 1024,
+  depth: 3,
+  maxSeconds: 60,
+  since: 123,
+  source: "10.0.0.1",
+  reason: " 排查占用 ",
+});
+assert(diskBody.top === 5 && diskBody.min_size === 1024, "disk 参数要转 snake_case");
+assert(diskBody.depth === 3 && diskBody.max_seconds === 60, "disk 其余参数");
+assert(!("since" in diskBody) && !("source" in diskBody), "disk 不得带 logins 参数");
+assert(diskBody.reason === "排查占用", "reason 去空白");
+const loginsBody = buildInvestigationLaunchBody({
+  topic: "logins",
+  since: 1700000000,
+  limit: 20,
+  source: " 10.0.0.0/24 ",
+  top: 5,
+});
+assert(loginsBody.since === 1700000000 && loginsBody.limit === 20, "logins 整数");
+assert(loginsBody.source === "10.0.0.0/24", "source 去空白");
+assert(!("top" in loginsBody), "logins 不得带 disk 参数");
+const loadBody = buildInvestigationLaunchBody({ topic: "load", top: 5 });
+assert(Object.keys(loadBody).join(",") === "topic", "无参数题面只发 topic");
 
 console.log("agent-investigation contract: ok");

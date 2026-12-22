@@ -198,20 +198,56 @@ export interface AgentDataManifest {
   collectedAt: string;
   collection: AgentCollectionEntry[];
   investigations: AgentInvestigationEntry[];
+  /** 本机实际开的调查面（网关上界 ∩ 本机 grant）；`null` = 旧网关未上报。 */
+  investigationGranted: string[] | null;
+  /** agentd 自报的调查能力面；`null` = 旧 agentd / 刚升级还没心跳。 */
+  investigationCapabilities: string[] | null;
 }
 
 /**
- * 调查题目（与网关 / agentd 同一闭集：只增不改名）。
+ * 调查题目（与 `wist-contracts` 题面注册表同一闭集：只增不改名）。
  *
  * `hint` 是给人看的：调查会在客户机上跑几十秒到两分钟，点之前要知道它在干什么。
+ * `params` 决定这一题在页面显示哪些参数输入（跨题参数网关会直接拒绝）。
  */
 export const INVESTIGATION_TOPICS = [
-  { id: "disk", label: "磁盘", hint: "占用最高的目录与文件系统" },
-  { id: "load", label: "负载", hint: "CPU / 内存 / 进程压力" },
-  { id: "accounts", label: "账号", hint: "本地用户、sudo 权限、空口令" },
-  { id: "persistence", label: "持久化", hint: "开机自启、定时任务、服务" },
-  { id: "exposure", label: "暴露面", hint: "监听端口与对外开放情况" },
-  { id: "telemetry-health", label: "采集自检", hint: "采集链路自身是否健康" },
+  {
+    id: "disk",
+    label: "磁盘",
+    hint: "占用最高的目录与文件系统",
+    params: ["top", "min_size", "depth", "max_seconds"],
+  },
+  { id: "load", label: "负载", hint: "CPU / 内存 / 进程压力", params: [] },
+  {
+    id: "accounts",
+    label: "账号",
+    hint: "本地用户、sudo 权限、空口令",
+    params: [],
+  },
+  {
+    id: "persistence",
+    label: "持久化",
+    hint: "开机自启、定时任务、服务",
+    params: [],
+  },
+  {
+    id: "exposure",
+    label: "暴露面",
+    hint: "监听端口与对外开放情况（仅证据，不做安全判定）",
+    params: [],
+  },
+  {
+    id: "logins",
+    label: "登录历史",
+    hint: "成功/失败登录、最后登录与当前会话",
+    params: ["since", "limit", "source"],
+  },
+  {
+    id: "telemetry-health",
+    label: "采集自检",
+    hint: "采集链路自身是否健康",
+    params: [],
+  },
 ] as const;
 
 /** 证据视图：报告在证据库里到没到、能不能读。 */
@@ -272,6 +308,19 @@ export interface AgentInvestigationDispatched {
   commandId: string;
   topic: string;
   state: string;
+}
+
+/** 调查下发参数（按题面过滤：只发送当前题面允许的参数）。 */
+export interface LaunchAgentInvestigationInput {
+  topic: string;
+  top?: number;
+  minSize?: number;
+  depth?: number;
+  maxSeconds?: number;
+  since?: number;
+  limit?: number;
+  source?: string;
+  reason?: string;
 }
 
 export type GatewayInstanceLifecycleState =
@@ -1287,6 +1336,16 @@ function stringList(payload: any, ...keys: string[]): string[] {
     : [];
 }
 
+/**
+ * 可空字符串列表：缺失 / `null` → `null`（生产者未上报），
+ * 空数组 → `[]`（确实一个都没有）。两者不能混。
+ */
+function nullableStringList(payload: any, ...keys: string[]): string[] | null {
+  const raw = pick(payload, ...keys);
+  if (!Array.isArray(raw)) return null;
+  return raw.filter((item: unknown): item is string => typeof item === "string");
+}
+
 function normalizeRolloutPlan(payload: any): RolloutPlan {
   const rawPhases = pick(payload, "phases");
   return {
@@ -1762,6 +1821,16 @@ export function normalizeAgentDataManifest(
   return {
     collectedAt:
       optionalString(record.collected_at ?? record.collectedAt) ?? "",
+    investigationGranted: nullableStringList(
+      record,
+      "investigation_granted",
+      "investigationGranted",
+    ),
+    investigationCapabilities: nullableStringList(
+      record,
+      "investigation_capabilities",
+      "investigationCapabilities",
+    ),
     collection: Array.isArray(rawCollection)
       ? rawCollection
           .filter((item) => item && typeof item === "object")
@@ -1890,6 +1959,24 @@ function exampleAgentStatus(gatewayId: string): AgentStatusView[] {
       // 示例数据只用来撑空态：给它一小份清单，让「采集授权 / 调查数据」两块能被看到。
       dataManifest: {
         collectedAt: isoMinutesAgo(1),
+        investigationGranted: [
+          "disk",
+          "load",
+          "accounts",
+          "persistence",
+          "exposure",
+          "logins",
+          "telemetry-health",
+        ],
+        investigationCapabilities: [
+          "disk",
+          "load",
+          "accounts",
+          "persistence",
+          "exposure",
+          "logins",
+          "telemetry-health",
+        ],
         collection: [
           {
             family: "HostMetrics",
@@ -3669,22 +3756,41 @@ export function normalizeDispatchResult(
   };
 }
 
+/**
+ * 按题面构造下发请求体：只带该题允许的参数（跨题/未知参数会被中心与网关拒绝）。
+ * 与 `wist-contracts` 的题面 `params` 元数据同口径。
+ */
+export function buildInvestigationLaunchBody(
+  input: LaunchAgentInvestigationInput,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = { topic: input.topic };
+  if (input.topic === "disk") {
+    if (input.top !== undefined) body.top = input.top;
+    if (input.minSize !== undefined) body.min_size = input.minSize;
+    if (input.depth !== undefined) body.depth = input.depth;
+    if (input.maxSeconds !== undefined) body.max_seconds = input.maxSeconds;
+  } else if (input.topic === "logins") {
+    if (input.since !== undefined) body.since = input.since;
+    if (input.limit !== undefined) body.limit = input.limit;
+    const source = input.source?.trim();
+    if (source) body.source = source;
+  }
+  const reason = input.reason?.trim();
+  if (reason) body.reason = reason;
+  return body;
+}
+
 /** 对某台 Agent 发起一次调查（中心铸 `command_id`，一路透传到报告与证据库索引）。 */
 export async function launchAgentInvestigation(
   gatewayId: string,
   agentId: string,
-  input: { topic: string; top?: number; maxSeconds?: number; reason?: string },
+  input: LaunchAgentInvestigationInput,
 ): Promise<AgentInvestigationDispatched> {
   const raw = await requestJson<any>(
     investigationEvidenceUrl(gatewayId, agentId),
     {
       method: "POST",
-      body: JSON.stringify({
-        topic: input.topic,
-        ...(input.top ? { top: input.top } : {}),
-        ...(input.maxSeconds ? { max_seconds: input.maxSeconds } : {}),
-        ...(input.reason?.trim() ? { reason: input.reason.trim() } : {}),
-      }),
+      body: JSON.stringify(buildInvestigationLaunchBody(input)),
     },
   );
   return {

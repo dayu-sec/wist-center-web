@@ -4,10 +4,17 @@ import type {
   AgentInvestigationEntry,
 } from "../api";
 import {
+  collectionAbsentPaths,
   collectionDetailText,
+  collectionIsBroken,
+  collectionLabel,
   collectionProblems,
+  collectionTargetLabel,
+  collectionTargetTone,
+  collectionTone,
   investigationProblems,
   sortCollectionBySeverity,
+  type CollectionTone,
 } from "./agentManifestPresentation";
 import { formatRelativeTime } from "./ui";
 import styles from "./AgentDataManifestView.module.css";
@@ -103,44 +110,90 @@ function CollectionSection({ entries }: { entries: AgentCollectionEntry[] }) {
       {entries.length === 0 ? (
         <div className={styles.empty}>没有生效的采集授权。</div>
       ) : (
-        <ul className={styles.list}>
-          {entries.map((entry) => (
-            <li key={entry.workId || entry.family} className={styles.item}>
-              <div className={styles.itemHead}>
-                <span className={styles.name} title={entry.family}>
-                  {entry.family}
-                </span>
-                <span className={collectionTone(entry)}>
-                  {collectionLabel(entry)}
-                </span>
-              </div>
-              <div className={styles.meta}>
-                <span>{entry.status === "paused" ? "已暂停" : "生效中"}</span>
-                <span>
-                  v{entry.acknowledgedVersion ?? "—"}/{entry.planVersion}
-                </span>
-              </div>
-              {entry.inputs.length > 0 ? (
-                <div className={styles.inputs}>
-                  {entry.inputs.map((input) => (
-                    <div
-                      key={`${input.kind}:${input.target}`}
-                      className={styles.input}
-                    >
-                      {/* 只给 target 会看不懂：`15s` 是间隔、`com.apple.alf` 是来源 id。 */}
-                      <span className={styles.inputKind}>{input.kind}</span>
-                      <code title={input.target}>{input.target}</code>
-                    </div>
-                  ))}
+        <ul className={`${styles.list} ${styles.entries}`}>
+          {entries.map((entry) => {
+            const broken = collectionIsBroken(entry);
+            const absentPaths = collectionAbsentPaths(entry);
+            const detail = collectionDetailText(entry);
+            const targets = entry.collectionTargets ?? [];
+            return (
+              <li key={entry.workId || entry.family} className={styles.item}>
+                <div className={styles.itemHead}>
+                  <span className={styles.name} title={entry.family}>
+                    {entry.family}
+                  </span>
+                  <span className={toneClass(collectionTone(entry))}>
+                    {collectionLabel(entry)}
+                  </span>
                 </div>
-              ) : null}
-              {collectionDetailText(entry) ? (
-                <div className={styles.detail} title={collectionDetailText(entry) ?? undefined}>
-                  {collectionDetailText(entry)}
+                <div className={styles.meta}>
+                  <span>{entry.status === "paused" ? "已暂停" : "生效中"}</span>
+                  <span>
+                    v{entry.acknowledgedVersion ?? "—"}/{entry.planVersion}
+                  </span>
+                  {entry.collectionPrerequisites === "blocked" ? (
+                    <span>前置条件未就绪</span>
+                  ) : null}
                 </div>
-              ) : null}
-            </li>
-          ))}
+                {entry.inputs.length > 0 ? (
+                  <div className={styles.inputs}>
+                    {entry.inputs.map((input) => (
+                      <div
+                        key={`${input.kind}:${input.target}`}
+                        className={styles.input}
+                      >
+                        {/* 只给 target 会看不懂：`15s` 是间隔、`com.apple.alf` 是来源 id。 */}
+                        <span className={styles.inputKind}>{input.kind}</span>
+                        <code title={input.target}>{input.target}</code>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {targets.length > 0 ? (
+                  <ul className={styles.targets}>
+                    {targets.map((target) => (
+                      <li
+                        key={`${target.targetRef}:${target.resourceRef}`}
+                        className={styles.target}
+                      >
+                        <span
+                          className={`${styles.targetStatus} ${toneClass(
+                            collectionTargetTone(target.status),
+                          )}`}
+                        >
+                          {collectionTargetLabel(target.status)}
+                        </span>
+                        <code title={target.targetRef}>{target.targetRef}</code>
+                        {target.resourceRef ? (
+                          <span className={styles.targetResource}>
+                            {target.resourceRef}
+                          </span>
+                        ) : null}
+                        {target.lastError ? (
+                          <span className={styles.targetError}>
+                            {target.lastError}
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {absentPaths.length > 0 ? (
+                  <div className={styles.absent}>
+                    本机无此路径（不适用）：{absentPaths.join(" · ")}
+                  </div>
+                ) : null}
+                {detail ? (
+                  <div
+                    className={broken ? styles.detailCrit : styles.detail}
+                    title={detail}
+                  >
+                    {detail}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>
@@ -162,7 +215,7 @@ function InvestigationSection({ entries }: { entries: AgentInvestigationEntry[] 
           网关本机还没看到报告（任务进度看上方「调查」）。
         </div>
       ) : (
-        <ul className={styles.list}>
+        <ul className={`${styles.list} ${styles.entries}`}>
           {entries.map((entry) => (
             <li
               key={`${entry.commandId}:${entry.topic}:${entry.observedAt}`}
@@ -250,35 +303,14 @@ function InvestigationProblemBadges({
   );
 }
 
-function collectionLabel(entry: AgentCollectionEntry): string {
-  switch (entry.collectionResult) {
-    case "success":
-      return "采集中";
-    case "partial":
-      return "部分失败";
-    case "failure":
-      return "失败";
-    case "cancelled":
-      return entry.collectionPrerequisites === "blocked" ? "待就绪" : "已暂停";
-    case "pending":
-      return entry.collectionPrerequisites === "blocked"
-        ? "待就绪（等目标）"
-        : "未知";
-    default:
-      return "未上报";
-  }
-}
-
-function collectionTone(entry: AgentCollectionEntry): string {
-  switch (entry.collectionResult) {
-    case "success":
+function toneClass(tone: CollectionTone): string {
+  switch (tone) {
+    case "ok":
       return styles.toneOk;
-    case "partial":
+    case "warn":
       return styles.toneWarn;
-    case "failure":
+    case "crit":
       return styles.toneFail;
-    case "cancelled":
-    case "pending":
     default:
       return styles.toneUnknown;
   }

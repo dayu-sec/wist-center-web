@@ -21,10 +21,14 @@ globalThis.fetch = async () => Response.json({});
 
 const {
   topicLabel,
+  topicAvailability,
+  buildInvestigationLaunchInput,
+  EMPTY_INVESTIGATION_FORM,
   stateLabel,
   evidenceLabel,
   describeErrorCode,
   describeLaunchError,
+  describeDispatchError,
   outcomeLabel,
   outcomeTone,
   prettyJson,
@@ -37,8 +41,67 @@ function assert(condition: unknown, message: string): asserts condition {
 
 // 1) 题面：闭集里的出中文，闭集外的原样（不冒充）。
 assert(topicLabel("disk") === "磁盘", "disk → 磁盘");
+assert(topicLabel("logins") === "登录历史", "logins → 登录历史（第 7 题不得缺）");
 assert(topicLabel("telemetry-health") === "采集自检", "telemetry-health → 采集自检");
 assert(topicLabel("memory") === "memory", "未知题面原样返回");
+
+// 1b) 能力/授权门槛：未上报不锁菜单；上报后按交集锁住并说明理由。
+const manifestBase = {
+  collectedAt: "2026-01-01T00:00:00Z",
+  collection: [],
+  investigations: [],
+  investigationGranted: ["disk", "load"],
+  investigationCapabilities: ["disk", "load", "accounts"],
+};
+assert(
+  topicAvailability("logins", null).selectable === true,
+  "旧网关/旧 agentd 未上报清单时不锁菜单",
+);
+assert(
+  topicAvailability("disk", manifestBase).selectable === true,
+  "能力 ∩ 授权里都有才可选",
+);
+assert(
+  topicAvailability("accounts", manifestBase).selectable === false &&
+    topicAvailability("accounts", manifestBase).reason.includes("未被授权"),
+  "有能力但未授权：要明确指向授权页",
+);
+assert(
+  topicAvailability("exposure", manifestBase).selectable === false &&
+    topicAvailability("exposure", manifestBase).reason.includes("没有上报"),
+  "未上报能力：要说明是 agentd/平台问题",
+);
+
+// 1c) 按题参数：只发当前题允许的参数，非法整数在页面拦下。
+const disk = buildInvestigationLaunchInput(
+  "disk",
+  { ...EMPTY_INVESTIGATION_FORM, top: "5", minSize: "1024", maxSeconds: "60" },
+  " 排查 ",
+);
+assert(disk.input?.topic === "disk" && disk.input.top === 5, "disk top 要收进来");
+assert(disk.input?.minSize === 1024 && disk.input.maxSeconds === 60, "disk 其他参数要收进来");
+assert(disk.input?.reason === "排查", "reason 去首尾空白");
+const logins = buildInvestigationLaunchInput(
+  "logins",
+  { ...EMPTY_INVESTIGATION_FORM, since: "1700000000", limit: "20", source: " 10.0.0.0/24 " },
+  "",
+);
+assert(logins.input?.since === 1700000000 && logins.input.limit === 20, "logins 整数参数");
+assert(logins.input?.source === "10.0.0.0/24", "logins source 去空白");
+const load = buildInvestigationLaunchInput(
+  "load",
+  { ...EMPTY_INVESTIGATION_FORM, top: "5", source: "10.0.0.0/24" },
+  "",
+);
+assert(
+  load.input?.top === undefined && load.input?.source === undefined,
+  "load 不接受跨题参数",
+);
+assert(
+  buildInvestigationLaunchInput("disk", { ...EMPTY_INVESTIGATION_FORM, top: "x" }, "")
+    .error !== undefined,
+  "非法整数要在页面报错",
+);
 
 // 2) 任务状态：闭集，未知状态原样（不猜成“已完成”）。
 //    `expired` / `superseded` 也是终态，但它们**没执行过** —— 不能给「已回执」。
@@ -98,6 +161,7 @@ assert(
 const cases: Array<[string, string]> = [
   ["investigation_not_granted", "这台机器没开这个调查面：先去网关侧「调查」页授予它。"],
   ["investigation_not_supported", "这台机器的 agentd 还不认识这一题（多半是没升级）。"],
+  ["investigation_unsupported", "这台机器的 agentd 还不认识这一题（多半是没升级）。"],
   ["investigation_in_flight", "上一次调查还没回执，稍后再试。"],
   ["investigation_quota_exceeded", "这一小时的调查次数用尽，等一下再试。"],
   ["agent_investigate_unsupported", "该网关的 gwlinkd 版本太旧，不支持下发调查（需 ≥ 0.22）。"],
@@ -107,8 +171,23 @@ for (const [code, expected] of cases) {
   assert(describeErrorCode(code, 400) === expected, `${code} 的文案不对`);
 }
 assert(
+  describeErrorCode("investigation_topic_moved", 400) ===
+    "这个题目已迁出调查通道：自检、主机清单、限时观测、进程事实各有入口。",
+  "迁出题面要有迁移提示",
+);
+assert(
   describeErrorCode("something_new", 422, "boom") === "下发失败（something_new）：boom",
   "未知码要保留状态码与原文，便于排障",
+);
+assert(
+  describeDispatchError(
+    "investigation_unsupported: agent has not reported capabilities",
+  ) === "这台机器的 agentd 还不认识这一题（多半是没升级）。",
+  "命令回执里的网关拒绝码也要翻成下一步动作",
+);
+assert(
+  describeDispatchError("custom_failure: detail") === "custom_failure: detail",
+  "未知回执码保留原文",
 );
 assert(
   describeLaunchError(new ApiError(409, "/x", { code: "investigation_in_flight" })) ===

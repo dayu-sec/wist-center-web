@@ -1063,13 +1063,23 @@ export function useLaunchAgentInvestigation() {
       agentId: string;
       topic: string;
       top?: number;
+      minSize?: number;
+      depth?: number;
       maxSeconds?: number;
+      since?: number;
+      limit?: number;
+      source?: string;
       reason?: string;
     }) =>
       launchAgentInvestigation(input.gatewayId, input.agentId, {
         topic: input.topic,
         top: input.top,
+        minSize: input.minSize,
+        depth: input.depth,
         maxSeconds: input.maxSeconds,
+        since: input.since,
+        limit: input.limit,
+        source: input.source,
         reason: input.reason,
       }),
     onSuccess: (_result, input) => {

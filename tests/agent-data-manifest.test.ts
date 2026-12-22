@@ -34,6 +34,8 @@ for (const payload of [undefined, null, [], "x", 42]) {
 // 2) 后端 snake_case：字段名与嵌套都要读对；空说明折成 null。
 const snake = normalizeAgentDataManifest({
   collected_at: "2026-01-01T00:00:00Z",
+  investigation_granted: ["disk", "load"],
+  investigation_capabilities: ["disk", "load", "logins"],
   collection: [
     {
       family: "HostMetrics",
@@ -74,6 +76,14 @@ assert(snake !== null, "对象载荷必须归一成清单");
 assert(
   snake.collectedAt === "2026-01-01T00:00:00Z",
   "collected_at 是必需的非空时间",
+);
+assert(
+  snake.investigationGranted?.join(",") === "disk,load",
+  "investigation_granted 没映射成 investigationGranted",
+);
+assert(
+  snake.investigationCapabilities?.includes("logins") === true,
+  "investigation_capabilities 没映射成 investigationCapabilities",
 );
 assert(snake.collection.length === 1, "collection 应有 1 条");
 const entry = snake.collection[0];
@@ -118,6 +128,8 @@ assert(investigation.judged === false, "显式 judged=false 必须保留");
 // 3) camelCase（前端示例 / 未来 API 直接给视图）同样能读。
 const camel = normalizeAgentDataManifest({
   collectedAt: "2026-01-01T00:00:00Z",
+  investigationGranted: ["disk"],
+  investigationCapabilities: [],
   collection: [
     {
       family: "F",
@@ -157,6 +169,11 @@ const camel = normalizeAgentDataManifest({
   ],
 });
 assert(camel !== null, "camelCase 也要能读");
+assert(camel.investigationGranted?.[0] === "disk", "camelCase investigationGranted 读错");
+assert(
+  camel.investigationCapabilities?.length === 0,
+  "空数组 = 确实一个能力都没有（不能折成 null）",
+);
 assert(camel.collection[0].workId === "w", "camelCase workId 读错");
 assert(
   camel.collection[0].collectionPrerequisites === "blocked",
@@ -188,6 +205,10 @@ const empty = normalizeAgentDataManifest({});
 assert(empty !== null, "空对象仍是“已上报的空清单”");
 assert(empty.collection.length === 0, "缺 collection → 空表");
 assert(empty.investigations.length === 0, "缺 investigations → 空表");
+assert(
+  empty.investigationGranted === null && empty.investigationCapabilities === null,
+  "缺授权/能力字段必须保留为 null（旧网关/旧 agentd 未上报）",
+);
 
 // 5) 列表里混入非对象：逐条丢弃，不让一条坏数据击穿整张清单。
 const mixed = normalizeAgentDataManifest({

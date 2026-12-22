@@ -7,12 +7,14 @@
   gap: 10px;
 }
 
-/* 详情页：清单很长，宽屏两栅并排，条目改成分隔线行（密度优先，不再卡片套卡片）。 */
+/*
+ * 详情页：先上下分段（采集 / 调查），每段内部条目自适应多列。
+ * 以前是左右两栅：调查通常只有一两条，右栅会留一大块空白，采集也只能用一半宽度。
+ */
 .full {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 16px 24px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
@@ -20,6 +22,33 @@
 
 .full .section {
   min-width: 0;
+}
+
+.full .sectionHead {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* 条目在宽屏上铺满："失败/降级"优先的条目仍靠前，且不再浪费右半边空白。 */
+.full .entries {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  column-gap: 28px;
+  align-content: start;
+}
+
+.full .item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.full .item:first-child {
+  padding-top: 10px;
+}
+
+.full .item:last-child {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 
 /* ── 卡片摘要：两行，只回答「有没有事」── */
@@ -188,6 +217,69 @@
   margin-top: 4px;
   color: var(--text-3);
   font-size: 10.5px;
+  word-break: break-word;
+}
+
+/* 面级真的坏了（failure / partial）时才把原因染红。 */
+.detailCrit {
+  margin-top: 4px;
+  color: var(--crit);
+  font-size: 10.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+/* 本机无此路径（missing_input）：不适用，不是故障，也不混进失败原因行。 */
+.absent {
+  margin-top: 4px;
+  color: var(--text-4);
+  font-size: 10.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+/* 逐目标结果（collection_targets，指标类采集才有）。 */
+.targets {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  min-width: 0;
+  color: var(--text-3);
+  font-size: 10.5px;
+}
+
+.targetStatus {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.target code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.targetResource {
+  color: var(--text-4);
+}
+
+.targetError {
+  color: var(--crit);
   word-break: break-word;
 }
 

@@ -26,19 +26,113 @@ export interface InvestigationProblems {
  * 「还没上报」排在「正常」之前：该采的没回音，比「采着了」更该被看见。
  * 「已暂停」排最后：那是人主动关的，不是问题。
  */
-/** 原因来自结构化列表；没有原因时返回 null。 */
+/** 采集状态的语气（与网关侧同一套：ok / warn / crit / unknown）。 */
+export type CollectionTone = "ok" | "warn" | "crit" | "unknown";
+
+/** 只有真正失败 / 部分失败才用醒目色；待就绪与未观测都是信息。 */
+export function collectionIsBroken(entry: AgentCollectionEntry): boolean {
+  return (
+    entry.collectionResult === "failure" ||
+    entry.collectionResult === "partial"
+  );
+}
+
+/**
+ * 采集状态文案（与 gateway-web `collectionLabelOf` 同口径）。
+ * 待就绪与已暂停不能当成失败，`pending` 不是未知。
+ */
+export function collectionLabel(entry: AgentCollectionEntry): string {
+  const result = entry.collectionResult;
+  if (!result) return "未上报";
+  switch (result) {
+    case "success":
+      return "采集正常";
+    case "partial":
+      return "部分失败";
+    case "failure":
+      return "采集失败";
+    case "cancelled":
+      return entry.collectionPrerequisites === "blocked"
+        ? "待就绪"
+        : "未采集（暂停）";
+    case "pending":
+      return entry.collectionPrerequisites === "blocked"
+        ? "待就绪（等目标）"
+        : "尚未观测";
+    default:
+      return result;
+  }
+}
+
+/** 采集状态的语气（与 gateway-web `collectionToneOf` 同口径）。 */
+export function collectionTone(entry: AgentCollectionEntry): CollectionTone {
+  switch (entry.collectionResult) {
+    case "success":
+      return "ok";
+    case "partial":
+      return "warn";
+    case "failure":
+      return "crit";
+    default:
+      return "unknown";
+  }
+}
+
+/**
+ * 「本机没有这个路径」的来源（`missing_input`）：**不适用**，不是故障。
+ * 面级已经坏了（failure / partial）时返回空：原因行留给真正的原因
+ * （与 gateway-web `collectionAbsentPaths` 同口径）。
+ */
+export function collectionAbsentPaths(entry: AgentCollectionEntry): string[] {
+  if (collectionIsBroken(entry)) return [];
+  return (entry.collectionReasons ?? [])
+    .filter((reason) => reason.kind === "missing_input" && reason.subject)
+    .map((reason) => reason.subject);
+}
+
+/**
+ * 原因文本（与 gateway-web `collectionDetailText` 同口径）：
+ * 面级没坏时不算 missing_input；没有原因时返回 null。
+ */
 export function collectionDetailText(
   entry: AgentCollectionEntry,
 ): string | null {
-  const reasons = entry.collectionReasons;
-  if (reasons && reasons.length > 0) {
-    return reasons
-      .map((reason) =>
-        reason.subject ? `${reason.subject}: ${reason.detail}` : reason.detail,
-      )
-      .join("；");
+  const reasons = entry.collectionReasons ?? [];
+  if (reasons.length === 0) return null;
+  const broken = collectionIsBroken(entry);
+  const text = reasons
+    .filter((reason) => broken || reason.kind !== "missing_input")
+    .map((reason) =>
+      reason.subject ? `${reason.subject}: ${reason.detail}` : reason.detail,
+    )
+    .join("；");
+  return text === "" ? null : text;
+}
+
+/** 逐目标状态文案（`collection_targets.status` 闭集）。 */
+export function collectionTargetLabel(status: string): string {
+  switch (status) {
+    case "succeeded":
+      return "成功";
+    case "failed":
+      return "失败";
+    case "pending":
+      return "等待";
+    default:
+      return status;
   }
-  return null;
+}
+
+/** 逐目标状态的语气。 */
+export function collectionTargetTone(status: string): CollectionTone {
+  switch (status) {
+    case "succeeded":
+      return "ok";
+    case "failed":
+      return "crit";
+    default:
+      return "unknown";
+  }
 }
 
 export function collectionSeverity(entry: AgentCollectionEntry): number {

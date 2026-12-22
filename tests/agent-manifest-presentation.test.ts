@@ -11,9 +11,14 @@ import type {
   AgentInvestigationEntry,
 } from "../src/api";
 import {
+  collectionAbsentPaths,
   collectionDetailText,
+  collectionLabel,
   collectionProblems,
   collectionSeverity,
+  collectionTargetLabel,
+  collectionTargetTone,
+  collectionTone,
   investigationProblems,
   sortCollectionBySeverity,
 } from "../src/components/agentManifestPresentation";
@@ -171,5 +176,64 @@ assert(
   collectionDetailText(partial) === null,
   "没有 reasons 时原因文本必须是 null",
 );
+
+// 7) 状态文案 / 语气与网关一致：待就绪/未观测不冒充失败或未知。
+assert(collectionLabel(entry("a", "success")) === "采集正常", "success 文案");
+assert(collectionLabel(entry("a", "partial")) === "部分失败", "partial 文案");
+assert(collectionLabel(entry("a", "failure")) === "采集失败", "failure 文案");
+assert(
+  collectionLabel(entry("a", "cancelled", "active", { prerequisites: "blocked" })) ===
+    "待就绪",
+  "blocked + cancelled → 待就绪",
+);
+assert(
+  collectionLabel(entry("a", "cancelled")) === "未采集（暂停）",
+  "cancelled → 未采集（暂停）",
+);
+assert(
+  collectionLabel(entry("a", "pending", "active", { prerequisites: "blocked" })) ===
+    "待就绪（等目标）",
+  "blocked + pending → 待就绪（等目标）",
+);
+assert(collectionLabel(entry("a", "pending")) === "尚未观测", "pending → 尚未观测");
+assert(collectionLabel(entry("a", null)) === "未上报", "null → 未上报");
+assert(collectionTone(entry("a", "success")) === "ok", "tone success");
+assert(collectionTone(entry("a", "partial")) === "warn", "tone partial");
+assert(collectionTone(entry("a", "failure")) === "crit", "tone failure");
+assert(collectionTone(entry("a", "pending")) === "unknown", "tone pending");
+
+// 8) missing_input：面级没坏时是不适用（单列、不混进原因文案），坏了才照旧列出。
+const healthyMissing = entry("a", "success", "active", {
+  prerequisites: "ready",
+  reasons: [{ kind: "missing_input", subject: "/var/log/secure", detail: "不存在" }],
+});
+assert(
+  collectionAbsentPaths(healthyMissing).join(",") === "/var/log/secure",
+  "健康面里的 missing_input 要单列为本机无此路径",
+);
+assert(
+  collectionDetailText(healthyMissing) === null,
+  "健康面里的 missing_input 不应混进失败原因行",
+);
+const brokenMissing = entry("a", "partial", "active", {
+  prerequisites: "ready",
+  reasons: [{ kind: "missing_input", subject: "/var/log/secure", detail: "不存在" }],
+});
+assert(
+  collectionAbsentPaths(brokenMissing).length === 0,
+  "面级已坏时 missing_input 不再是「不适用」",
+);
+assert(
+  collectionDetailText(brokenMissing) === "/var/log/secure: 不存在",
+  "面级已坏时 missing_input 要作为原因列出",
+);
+
+// 9) 逐目标状态：认得的翻中文，未知原样。
+assert(collectionTargetLabel("succeeded") === "成功", "target succeeded");
+assert(collectionTargetLabel("failed") === "失败", "target failed");
+assert(collectionTargetLabel("pending") === "等待", "target pending");
+assert(collectionTargetLabel("weird") === "weird", "未知目标状态原样保留");
+assert(collectionTargetTone("failed") === "crit", "target failed tone");
+assert(collectionTargetTone("succeeded") === "ok", "target succeeded tone");
 
 console.log("agent manifest presentation contract test passed");

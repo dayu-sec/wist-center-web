@@ -8,11 +8,116 @@
 import {
   ApiError,
   INVESTIGATION_TOPICS,
+  type AgentDataManifest,
   type AgentInvestigationEvidence,
+  type LaunchAgentInvestigationInput,
 } from "../api/admin";
 
 export function topicLabel(topic: string): string {
   return INVESTIGATION_TOPICS.find((item) => item.id === topic)?.label ?? topic;
+}
+
+/** 当前题面在页面上的可下发状态（能力 ∩ 授权；旧网关/旧 agentd 未上报时不锁菜单）。 */
+export function topicAvailability(
+  topic: string,
+  manifest: AgentDataManifest | null,
+): { selectable: boolean; reason: string } {
+  if (!manifest) return { selectable: true, reason: "" };
+  if (
+    manifest.investigationCapabilities !== null &&
+    !manifest.investigationCapabilities.includes(topic)
+  ) {
+    return {
+      selectable: false,
+      reason:
+        "这台 Agent 没有上报这个调查面（旧 agentd / 未实现 / 当前平台不支持）",
+    };
+  }
+  if (
+    manifest.investigationGranted !== null &&
+    !manifest.investigationGranted.includes(topic)
+  ) {
+    return {
+      selectable: false,
+      reason:
+        "这台机器未被授权这个调查面（去网关侧「授权 → 调查授权」勾选）",
+    };
+  }
+  return { selectable: true, reason: "" };
+}
+
+export interface InvestigationFormFields {
+  top: string;
+  minSize: string;
+  depth: string;
+  maxSeconds: string;
+  since: string;
+  limit: string;
+  source: string;
+}
+
+export const EMPTY_INVESTIGATION_FORM: InvestigationFormFields = {
+  top: "",
+  minSize: "",
+  depth: "",
+  maxSeconds: "",
+  since: "",
+  limit: "",
+  source: "",
+};
+
+function parseIntegerField(
+  raw: string,
+  label: string,
+): { value?: number; error?: string } {
+  const trimmed = raw.trim();
+  if (trimmed === "") return {};
+  if (!/^\d+$/.test(trimmed)) {
+    return { error: `${label}必须是非负整数` };
+  }
+  const value = Number(trimmed);
+  if (!Number.isSafeInteger(value)) {
+    return { error: `${label}超出可表示范围` };
+  }
+  return { value };
+}
+
+/**
+ * 按题面构造下发输入：只带当前题面允许的参数。
+ * 空字段不下发（让 agentd 用默认值），非法整数在页面上直接报错而不是碰运气过网关。
+ */
+export function buildInvestigationLaunchInput(
+  topic: string,
+  fields: InvestigationFormFields,
+  reason: string,
+): { input?: LaunchAgentInvestigationInput; error?: string } {
+  const input: LaunchAgentInvestigationInput = { topic };
+  if (topic === "disk") {
+    for (const [field, label, key] of [
+      [fields.top, "列前条数", "top"],
+      [fields.minSize, "最小文件大小", "minSize"],
+      [fields.depth, "扫描深度", "depth"],
+      [fields.maxSeconds, "最长执行秒数", "maxSeconds"],
+    ] as const) {
+      const parsed = parseIntegerField(field, label);
+      if (parsed.error) return parsed;
+      if (parsed.value !== undefined) input[key] = parsed.value;
+    }
+  } else if (topic === "logins") {
+    for (const [field, label, key] of [
+      [fields.since, "起始时间", "since"],
+      [fields.limit, "每节上限", "limit"],
+    ] as const) {
+      const parsed = parseIntegerField(field, label);
+      if (parsed.error) return parsed;
+      if (parsed.value !== undefined) input[key] = parsed.value;
+    }
+    const source = fields.source.trim();
+    if (source) input.source = source;
+  }
+  const trimmedReason = reason.trim();
+  if (trimmedReason) input.reason = trimmedReason;
+  return { input };
 }
 
 /**
@@ -136,7 +241,16 @@ export function describeErrorCode(
     case "investigation_not_granted":
       return "这台机器没开这个调查面：先去网关侧「调查」页授予它。";
     case "investigation_not_supported":
+    case "investigation_unsupported":
       return "这台机器的 agentd 还不认识这一题（多半是没升级）。";
+    case "investigation_unknown_topic":
+      return "中心或网关不认识这个调查题面（版本未对齐）。";
+    case "investigation_topic_moved":
+      return "这个题目已迁出调查通道：自检、主机清单、限时观测、进程事实各有入口。";
+    case "investigation_bad_params":
+      return `调查参数不适用于这一题或取值越界${detail ? `：${detail}` : "。"}`;
+    case "investigation_not_allowed":
+      return "本网关没有开启这个调查面（检查网关配置）。";
     case "investigation_in_flight":
       return "上一次调查还没回执，稍后再试。";
     case "investigation_quota_exceeded":
@@ -148,6 +262,20 @@ export function describeErrorCode(
     default:
       return `下发失败（${code ?? status}）：${detail ?? ""}`;
   }
+}
+
+/**
+ * 中心命令回执里的网关拒绝：`result_error` 形如 `investigation_not_granted: ...`。
+ * 已知码翻成下一步动作；未知码保留原文（便于排障）。
+ */
+export function describeDispatchError(resultError: string): string {
+  const trimmed = resultError.trim();
+  if (!trimmed) return "";
+  const separator = trimmed.indexOf(":");
+  const code = (separator >= 0 ? trimmed.slice(0, separator) : trimmed).trim();
+  const detail = separator >= 0 ? trimmed.slice(separator + 1).trim() : undefined;
+  const mapped = describeErrorCode(code, 0, detail);
+  return mapped.startsWith("下发失败（") ? trimmed : mapped;
 }
 
 /** 报告正文格式化：解析不了就原样显示（证据正文是 JSON，但不保证）。 */

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   INVESTIGATION_TOPICS,
+  type AgentDataManifest,
   type AgentInvestigationTask,
 } from "../api/admin";
 import {
@@ -10,13 +11,18 @@ import {
 } from "../hooks";
 import { formatRelativeTime } from "./ui";
 import {
+  EMPTY_INVESTIGATION_FORM,
+  buildInvestigationLaunchInput,
+  describeDispatchError,
   describeLaunchError,
   evidenceLabel,
   outcomeLabel,
   outcomeTone,
   prettyJson,
   stateLabel,
+  topicAvailability,
   topicLabel,
+  type InvestigationFormFields,
 } from "./agentInvestigationPresentation";
 import styles from "./AgentInvestigationPanel.module.css";
 
@@ -33,11 +39,18 @@ import styles from "./AgentInvestigationPanel.module.css";
 export function AgentInvestigationPanel({
   gatewayId,
   agentId,
+  manifest = null,
 }: {
   gatewayId: string;
   agentId: string;
+  /** 数据清单里的授权与能力面：用于锁住本机不可下发的题面。 */
+  manifest?: AgentDataManifest | null;
 }) {
   const [topic, setTopic] = useState<string>("disk");
+  const [form, setForm] = useState<InvestigationFormFields>({
+    ...EMPTY_INVESTIGATION_FORM,
+  });
+  const [formError, setFormError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [openCommandId, setOpenCommandId] = useState<string | null>(null);
@@ -45,7 +58,19 @@ export function AgentInvestigationPanel({
   const investigations = useAgentInvestigations(gatewayId, agentId);
   const launch = useLaunchAgentInvestigation();
   const tasks = investigations.data?.tasks ?? [];
-  const selected = INVESTIGATION_TOPICS.find((item) => item.id === topic);
+  const topics = INVESTIGATION_TOPICS.map((item) => ({
+    ...item,
+    availability: topicAvailability(item.id, manifest),
+  }));
+  const selectableTopics = topics.filter((item) => item.availability.selectable);
+  const effectiveTopic = selectableTopics.some((item) => item.id === topic)
+    ? topic
+    : (selectableTopics[0]?.id ?? null);
+  const selected = topics.find((item) => item.id === effectiveTopic);
+  const updateForm = (key: keyof InvestigationFormFields, value: string) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    setFormError(null);
+  };
 
   const submit = () => {
     if (!confirming) {
@@ -53,9 +78,21 @@ export function AgentInvestigationPanel({
       return;
     }
     setConfirming(false);
+    if (!effectiveTopic) return;
+    const built = buildInvestigationLaunchInput(effectiveTopic, form, reason);
+    if (built.error || !built.input) {
+      setFormError(built.error ?? "调查参数不合法");
+      return;
+    }
+    setFormError(null);
     launch.mutate(
-      { gatewayId, agentId, topic, reason },
-      { onSuccess: () => setReason("") },
+      { gatewayId, agentId, ...built.input },
+      {
+        onSuccess: () => {
+          setReason("");
+          setForm({ ...EMPTY_INVESTIGATION_FORM });
+        },
+      },
     );
   };
 
@@ -63,20 +100,29 @@ export function AgentInvestigationPanel({
     <div className={styles.root}>
       <div className={styles.toolbar}>
         <div className={styles.topics} role="group" aria-label="调查题目">
-          {INVESTIGATION_TOPICS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={item.id === topic ? styles.topicActive : styles.topic}
-              aria-pressed={item.id === topic}
-              onClick={() => {
-                setTopic(item.id);
-                setConfirming(false);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+          {topics.map((item) => {
+            const active = item.id === effectiveTopic;
+            const reasonSuffix = item.availability.selectable
+              ? ""
+              : ` — ${item.availability.reason}`;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={active ? styles.topicActive : styles.topic}
+                aria-pressed={active}
+                title={`${item.label} — ${item.hint}${reasonSuffix}`}
+                disabled={!item.availability.selectable || launch.isPending}
+                onClick={() => {
+                  setTopic(item.id);
+                  setFormError(null);
+                  setConfirming(false);
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
         <div className={styles.launchBar}>
           <input
@@ -89,7 +135,7 @@ export function AgentInvestigationPanel({
           <button
             type="button"
             className={confirming ? styles.confirm : styles.launch}
-            disabled={launch.isPending}
+            disabled={launch.isPending || !effectiveTopic}
             onClick={submit}
           >
             {launch.isPending
@@ -114,6 +160,85 @@ export function AgentInvestigationPanel({
         这里看到的是任务进度，正文按需读取。
       </div>
 
+      {effectiveTopic === "disk" ? (
+        <div className={styles.fields}>
+          <ParamField
+            label="列前 N 条"
+            placeholder="默认 10（最大 50）"
+            value={form.top}
+            min={1}
+            max={50}
+            disabled={launch.isPending}
+            onChange={(value) => updateForm("top", value)}
+          />
+          <ParamField
+            label="最小文件大小（字节）"
+            placeholder="可空"
+            value={form.minSize}
+            min={0}
+            disabled={launch.isPending}
+            onChange={(value) => updateForm("minSize", value)}
+          />
+          <ParamField
+            label="扫描深度"
+            placeholder="默认 16（最大 64）"
+            value={form.depth}
+            min={1}
+            max={64}
+            disabled={launch.isPending}
+            onChange={(value) => updateForm("depth", value)}
+          />
+          <ParamField
+            label="最长秒数"
+            placeholder="默认 120（最大 300）"
+            value={form.maxSeconds}
+            min={1}
+            max={300}
+            disabled={launch.isPending}
+            onChange={(value) => updateForm("maxSeconds", value)}
+          />
+        </div>
+      ) : null}
+
+      {effectiveTopic === "logins" ? (
+        <div className={styles.fields}>
+          <label className={styles.field}>
+            <span>来源 IP / CIDR</span>
+            <input
+              type="text"
+              placeholder="10.0.0.0/24"
+              value={form.source}
+              disabled={launch.isPending}
+              onChange={(event) => updateForm("source", event.target.value)}
+            />
+          </label>
+          <ParamField
+            label="起始时间（unix 秒）"
+            placeholder="可空"
+            value={form.since}
+            min={0}
+            disabled={launch.isPending}
+            onChange={(value) => updateForm("since", value)}
+          />
+          <ParamField
+            label="每节最多 N 条"
+            placeholder="默认 50（最大 200）"
+            value={form.limit}
+            min={1}
+            max={200}
+            disabled={launch.isPending}
+            onChange={(value) => updateForm("limit", value)}
+          />
+        </div>
+      ) : null}
+
+      {effectiveTopic === null ? (
+        <div className={styles.warn}>
+          当前没有可下发的调查面：这台机器可能还没被授权，或 agentd 还没上报调查能力。
+        </div>
+      ) : null}
+      {formError ? <div className={styles.error}>{formError}</div> : null}
+
       {launch.error ? (
         <div className={styles.error}>
           {describeLaunchError(launch.error)}
@@ -128,7 +253,8 @@ export function AgentInvestigationPanel({
       {/* 网关拒绝时不会有任务上报：只有中心命令回执能说清为什么没反应。 */}
       {investigations.data?.lastDispatch?.resultError ? (
         <div className={styles.error}>
-          上次下发未成功：{investigations.data.lastDispatch.resultError}
+          上次下发未成功：
+          {describeDispatchError(investigations.data.lastDispatch.resultError)}
         </div>
       ) : null}
 
@@ -269,6 +395,39 @@ function waitingText(reportedAt: string | null, requestedAt: string): string {
     return `已下发 ${since ?? "?"} 分钟，但网关已经 ${offlineMinutes} 分钟没收到这台机器的状态 —— 机器离线或 agentd 没在跑，命令还排在网关。`;
   }
   return `已下发 ${since ?? "?"} 分钟，等网关取走（状态随机队上报更新，≤60s）。`;
+}
+
+function ParamField({
+  label,
+  placeholder,
+  value,
+  min,
+  max,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  min?: number;
+  max?: number;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className={styles.field}>
+      <span>{label}</span>
+      <input
+        type="number"
+        placeholder={placeholder}
+        value={value}
+        min={min}
+        max={max}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
+  );
 }
 
 function stateClass(state: string): string {

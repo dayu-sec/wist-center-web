@@ -150,7 +150,11 @@ export function AgentDetailPage() {
               <div className={styles.sectionMeta}>最近 3 条 / 7 天内</div>
             </div>
             <div className={styles.card}>
-              <AgentInvestigationPanel gatewayId={gatewayId} agentId={agent.agentId} />
+              <AgentInvestigationPanel
+                gatewayId={gatewayId}
+                agentId={agent.agentId}
+                manifest={agent.dataManifest}
+              />
             </div>
           </section>
 
