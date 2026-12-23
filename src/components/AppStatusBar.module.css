@@ -181,6 +181,35 @@
   box-shadow: var(--ring);
 }
 
+/* 顶栏一级「退出」：清令牌后由 AppLayout 回到独立登录页。 */
+.logoutButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.logoutButton:hover {
+  border-color: var(--crit-border);
+  background: var(--crit-soft);
+  color: var(--crit);
+}
+
+.logoutButton:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
 /* 状态与新鲜度之间的细分隔线。 */
 .pillDivider {
   width: 1px;

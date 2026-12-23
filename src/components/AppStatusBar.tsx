@@ -2,12 +2,16 @@ import { useEffect, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { matchPath, useLocation } from "react-router-dom";
 import {
+  ADMIN_AUTH_CHANGED_EVENT,
+  clearAdminApiToken,
+  getAdminApiToken,
+} from "../api";
+import {
   useAdminToken,
   useAuthErrorSignal,
   useExampleFallbackCount,
 } from "../hooks";
 import { toggleAppTheme, useAppTheme } from "../theme";
-import { AdminTokenControl } from "./AdminTokenControl";
 import styles from "./AppStatusBar.module.css";
 
 const SECTION_LABELS: Record<string, string> = {
@@ -99,6 +103,20 @@ export function AppStatusBar() {
     });
     return unsubscribe;
   }, [queryClient]);
+
+  useEffect(() => {
+    const onAuthChanged = () => {
+      if (!getAdminApiToken()) queryClient.removeQueries();
+    };
+    window.addEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+    return () =>
+      window.removeEventListener(ADMIN_AUTH_CHANGED_EVENT, onAuthChanged);
+  }, [queryClient]);
+
+  function handleLogout() {
+    clearAdminApiToken();
+    queryClient.removeQueries();
+  }
 
   const route = describeRoute(pathname);
   const syncing = fetching > 0;
@@ -256,8 +274,26 @@ export function AppStatusBar() {
           </svg>
         </button>
 
-        {/* 管理令牌：会话语境的凭证，归状态条管（面板贴在它下面）。 */}
-        <AdminTokenControl />
+        {/* 退出放在顶栏一级：清掉令牌后由 AppLayout 回到登录页。 */}
+        <button
+          type="button"
+          className={styles.logoutButton}
+          onClick={handleLogout}
+          title="退出登录：清除本标签页的管理令牌并回到登录页"
+          aria-label="退出登录"
+        >
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+            <path
+              d="M6.5 2.5H3.5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3M10.5 11 13.5 8l-3-3M13.5 8H6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          <span>退出</span>
+        </button>
       </div>
     </div>
   );

@@ -47,6 +47,36 @@
   background: transparent;
 }
 
+/* 网关控制台：每个 tab 都可见的维护入口（跳 /gateways/:id/console/）。 */
+.consoleLink {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  margin-left: auto;
+  padding: 5px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.consoleLink:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 隔离 / 归档：控制台入口置灰不可点（title 说明原因）。 */
+.consoleLinkDisabled,
+.consoleLinkDisabled:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-4);
+  cursor: not-allowed;
+}
+
 .backLink {
   display: inline-flex;
   align-items: center;
@@ -98,6 +128,27 @@
   margin-top: 5px;
   color: var(--text-2);
   font-size: 13px;
+}
+
+/* 客户归属：在网关详情头部直接可见（不必切到「绑定客户」tab）。 */
+.customerLine {
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.customerLine strong {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.customerMeta {
+  color: var(--text-3);
+}
+
+.customerMuted {
+  color: var(--text-4);
 }
 
 /* 隔离 / 解除隔离：页头右上角的次要动作（删离开的就是「下发闸门」，不是删除）。 */

@@ -55,6 +55,32 @@
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+  text-decoration: none;
+}
+
+/* 隔离区：从正常机队里单独分出来，仍有卡片（可观测/可解除隔离），但不和主列表抢注意力。 */
+.quarantinedSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px dashed var(--warn-border);
+  scroll-margin-top: 72px;
+}
+
+.quarantineTitle {
+  color: var(--warn);
+}
+
+/* 正常列表为空但仍有隔离网关时的占位，不误报成「暂无网关」。 */
+.emptyInline {
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-3);
+  font-size: 13px;
 }
 
 .count {

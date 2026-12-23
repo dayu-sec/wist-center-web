@@ -139,8 +139,8 @@ interface GlobalTopNavigationProps {
 /**
  * 左侧全局导航：品牌 + 业务导航分组 + 贴底的版本块。
  *
- * Admin Token 不在这里了 —— 它是**会话语境**的凭证，已挪到右上角状态条上的钥匙按钮
- * （`AdminTokenControl`），与本项目的 `wist-gateway-web` 保持一致。
+ * Admin Token 不在这里 —— 它是**会话语境**的凭证：未登录只显示独立登录页，登录后退出按钮在
+ * 右上角状态条，与本项目的 `wist-gateway-web` 保持一致。
  */
 export function GlobalTopNavigation({
   children,

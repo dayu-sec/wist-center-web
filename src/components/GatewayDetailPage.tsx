@@ -20,6 +20,7 @@ import {
   formatRelativeTime,
   lifecycleLabel,
   lifecycleTone,
+  bindingStatusLabel,
   LoadingDots,
   PageShell,
 } from "./ui";
@@ -80,6 +81,13 @@ export function GatewayDetailPage() {
     lifecycle.length > 0 ? lifecycle[lifecycle.length - 1].toState : null;
   // 隔离在实例视图里（状态接口不带它）；旧后端没有这个字段时视为未隔离。
   const quarantined = Boolean(instance?.quarantinedAt);
+  const archived = Boolean(instance?.archivedAt);
+  // 隔离 / 归档的网关闭塞控制台入口（与中心代理侧拒绝条件一致）：点击后才 409 体验太差。
+  const consoleUnavailableReason = quarantined
+    ? "网关已隔离，解除隔离后才能打开控制台"
+    : archived
+      ? "网关已归档，取消归档后才能打开控制台"
+      : null;
   // 「有效」= 可达 × 健康（文档 §3.6）：可达性优先用实例视图的三值，老后端退回状态视图。
   const effectiveness = effectivenessOf(
     reachabilityOf(instance ?? {}, gateway ?? undefined),
@@ -114,6 +122,24 @@ export function GatewayDetailPage() {
             {item.label}
           </Link>
         ))}
+        {/* 同一标签页打开：控制台与中心同源，靠本会话里的中心 admin token 鉴权；新开标签页拿不到 sessionStorage。 */}
+        {consoleUnavailableReason ? (
+          <span
+            className={`${styles.consoleLink} ${styles.consoleLinkDisabled}`}
+            aria-disabled="true"
+            title={consoleUnavailableReason}
+          >
+            网关控制台
+          </span>
+        ) : (
+          <a
+            className={styles.consoleLink}
+            href={`${base}/console/`}
+            title="打开该网关的控制台（需输入网关签发的维护授权码）"
+          >
+            网关控制台
+          </a>
+        )}
       </nav>
 
       {isLoading && !gateway ? <LoadingDots /> : null}
@@ -159,6 +185,21 @@ export function GatewayDetailPage() {
                 </button>
               </div>
               <div className={styles.instanceId}>{gateway.instanceId}</div>
+              {instance ? (
+                <div className={styles.customerLine}>
+                  {instance.customerId ? (
+                    <>
+                      客户 <strong>{instance.customerId}</strong>
+                      <span className={styles.customerMeta}>
+                        {" · "}
+                        {bindingStatusLabel(instance.bindingStatus)}
+                      </span>
+                    </>
+                  ) : (
+                    <span className={styles.customerMuted}>未绑定客户</span>
+                  )}
+                </div>
+              ) : null}
               {quarantineDrafting && !quarantined ? (
                 <div className={styles.quarantineForm}>
                   <input
@@ -399,7 +440,10 @@ export function GatewayDetailPage() {
 
       {gateway && tab === "runtime" ? (
         <section className={styles.section}>
-          <GatewayOpsPanel gatewayId={gateway.gatewayId} />
+          <GatewayOpsPanel
+            gatewayId={gateway.gatewayId}
+            consoleDisabledReason={consoleUnavailableReason}
+          />
         </section>
       ) : null}
 

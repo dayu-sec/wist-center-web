@@ -28,6 +28,7 @@
     "test:execution-detail": "tsx tests/execution-detail.test.ts",
     "test:manual-upgrade": "tsx tests/manual-upgrade.test.ts",
     "test:admin-token": "tsx tests/admin-token-contract.test.ts",
+    "test:login-separation": "tsx tests/login-separation-contract.test.ts",
     "test:theme": "tsx tests/theme-contract.test.ts",
     "test:rollout-log-excerpt": "tsx tests/rollout-log-excerpt.test.ts",
     "test:plan-archive": "tsx tests/plan-archive-contract.test.ts",

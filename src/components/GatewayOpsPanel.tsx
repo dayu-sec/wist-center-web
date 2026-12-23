@@ -73,7 +73,13 @@ function CheckDetail({ check }: { check: DiagnoseCheck }) {
  * - **重启会断掉执行者本身**：`gwlinkd` 的回执只代表“已触发”，恢复由随后的状态上报佐证；
  * - 体检报告就是 `gops run diagnose --json` 原文，逐条 `checks` 按“失败 → 警告 → 正常”排。
  */
-export function GatewayOpsPanel({ gatewayId }: { gatewayId: string }) {
+export function GatewayOpsPanel({
+  gatewayId,
+  consoleDisabledReason,
+}: {
+  gatewayId: string;
+  consoleDisabledReason?: string | null;
+}) {
   const diagnose = useRunGatewayDiagnose();
   const restart = useRestartGatewayRuntime();
   const latest = useLatestGatewayDiagnose(gatewayId);
@@ -128,6 +134,24 @@ export function GatewayOpsPanel({ gatewayId }: { gatewayId: string }) {
       subtitle="远程体检 / 重启网关与 gwlinkd：命令经中心队列下发，网关轮询取走执行。"
     >
       <div className={styles.actions}>
+        {consoleDisabledReason ? (
+          <button
+            type="button"
+            className={styles.secondary}
+            disabled
+            title={consoleDisabledReason}
+          >
+            网关控制台
+          </button>
+        ) : (
+          <a
+            className={styles.secondary}
+            href={`/gateways/${encodeURIComponent(gatewayId)}/console/`}
+            title="打开该网关的控制台（需输入网关签发的维护授权码）"
+          >
+            网关控制台
+          </a>
+        )}
         <PrimaryButton
           disabled={busy}
           onClick={() => diagnose.mutate(gatewayId)}
