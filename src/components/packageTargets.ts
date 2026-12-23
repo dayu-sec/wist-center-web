@@ -4,16 +4,12 @@ import type { PackageTarget, PlatformSlot } from "./PackagePanel";
  * 多平台组件的平台槽位：一次录入必须各平台齐备。
  * `id` 为**完整 target-triple**（gnu / musl 算不同平台），与后端按包文件名解析出的一致。
  *
- * wist-approve / galaxy-ops / galaxy-flow / wist-gwlinkd 共用三平台组；wist-agentd 额外有 Windows。
+ * wist-approve / galaxy-flow / wist-gwlinkd 共用三平台组；galaxy-ops 为两平台组（已不再发布 macOS 制品）；
+ * wist-agentd 额外有 Windows。
  * 网关侧 `wist-gateway` `install_package.rs` 的 `PLATFORM_*` 常量是同一份口径：
  * 网关按平台分别托管/取件；gwlinkd 是宿主侧常驻，也按宿主平台取件。
  */
-const THREE_PLATFORMS: PlatformSlot[] = [
-  {
-    id: "aarch64-apple-darwin",
-    label: "macOS · ARM",
-    hint: "aarch64-apple-darwin",
-  },
+const LINUX_PLATFORMS: PlatformSlot[] = [
   {
     id: "x86_64-unknown-linux-musl",
     label: "Linux · x86_64 · musl",
@@ -24,6 +20,15 @@ const THREE_PLATFORMS: PlatformSlot[] = [
     label: "Linux · ARM64 · musl",
     hint: "aarch64-unknown-linux-musl",
   },
+];
+
+const THREE_PLATFORMS: PlatformSlot[] = [
+  {
+    id: "aarch64-apple-darwin",
+    label: "macOS · ARM",
+    hint: "aarch64-apple-darwin",
+  },
+  ...LINUX_PLATFORMS,
 ];
 
 /** wist-agentd：三平台 + Windows x86_64（zip 制品）。 */
@@ -40,7 +45,8 @@ const AGENTD_PLATFORMS: PlatformSlot[] = [
  * 中心**托管**的安装包目录（`component` 即后端 `:component` 路径段）：
  * agentd 包 / approve 包 / gateway-stack 包 / galaxy-ops 包 / galaxy-flow 包 / gwlinkd 包。
  *
- * 多平台（`platforms`）的是 agentd（四平台） / approve / galaxy-ops / galaxy-flow / gwlinkd；gateway-stack 是
+ * 多平台（`platforms`）的是 agentd（四平台） / approve / galaxy-flow / gwlinkd（三平台）与
+ * galaxy-ops（两平台，Linux x86_64 / ARM64）；gateway-stack 是
  * **单制品**（`wist-gateway-stack-<version>.tar.gz`，包名里没有 target-triple）—— 不带 `platforms`。
  *
  * 四类可直接进「发布 ① 升级安装」（gwlinkd 由宿主侧常驻自更新：覆盖后重启并核对版本）；
@@ -82,10 +88,10 @@ export const RELEASE_TARGETS: PackageTarget[] = [
     name: "galaxy-ops",
     tagline: "部署工具",
     subtitle:
-      "galaxy-ops 部署工具包（网关执行器 `gops prj upgrade` 依赖）。多平台：一次录入三平台。",
+      "galaxy-ops 部署工具包（网关执行器 `gops prj upgrade` 依赖）。多平台：一次录入两平台（Linux x86_64 / ARM64）。",
     artifactPlaceholder:
-      "https://artifacts.example.com/galaxy-ops/v0.18.2-aarch64-apple-darwin.tar.gz",
-    platforms: THREE_PLATFORMS,
+      "https://artifacts.example.com/galaxy-ops/v0.18.2-x86_64-unknown-linux-musl.tar.gz",
+    platforms: LINUX_PLATFORMS,
   },
   {
     component: "galaxy-flow",

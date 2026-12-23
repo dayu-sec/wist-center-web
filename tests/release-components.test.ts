@@ -145,6 +145,23 @@ assert(
   approve?.platforms?.length === 3,
   `wist-approve 必须是三平台目标，实际 ${approve?.platforms?.length ?? 0}`,
 );
+
+// galaxy-ops 已不再发布 macOS 制品：只要求两个 Linux musl 平台。
+const ops = RELEASE_TARGETS.find((target) => target.component === "galaxy-ops");
+assert(ops !== undefined, "包管理缺少 galaxy-ops 目标");
+assert(
+  ops?.platforms?.length === 2,
+  `galaxy-ops 必须是两平台目标，实际 ${ops?.platforms?.length ?? 0}`,
+);
+const opsTriples = (ops?.platforms ?? []).map((slot) => slot.id).sort();
+assert(
+  JSON.stringify(opsTriples) ===
+    JSON.stringify([
+      "aarch64-unknown-linux-musl",
+      "x86_64-unknown-linux-musl",
+    ]),
+  `galaxy-ops 平台 triple 不对：${opsTriples.join(",")}`,
+);
 // 平台 triple 必须与中心 `required_platforms` / 网关分发白名单逐字对得上；
 // 写错不会报错，只会在现场取件时 404。
 const approveTriples = (approve?.platforms ?? []).map((slot) => slot.id).sort();

@@ -626,7 +626,7 @@ export function usePublishRelease(component: string) {
   });
 }
 
-/** 多平台一次录入（galaxy-ops / galaxy-flow 三平台齐备）：同样只入队，成功后刷新任务列表。 */
+/** 多平台一次录入（galaxy-ops 两平台 / galaxy-flow 等三平台齐备）：同样只入队，成功后刷新任务列表。 */
 export function usePublishReleaseBatch(component: string) {
   const queryClient = useQueryClient();
   return useMutation({

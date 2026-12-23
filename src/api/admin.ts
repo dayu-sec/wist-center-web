@@ -480,7 +480,7 @@ export interface ReleaseArtifact {
 }
 
 /**
- * 一个**安装包**：一个版本 + 多个平台制品（galaxy-ops / galaxy-flow 一次录入三平台）。
+ * 一个**安装包**：一个版本 + 多个平台制品（galaxy-ops 一次录入两平台；galaxy-flow 等一次录入三平台）。
  *
  * 目录字段 `component` 与托管字段 `status` / `publishedAt` 由中心外挂（`ReleasePackageRecord`）。
  */
@@ -2865,8 +2865,8 @@ export interface PublishReleaseBatchCommand {
 }
 
 /**
- * 一次录入**同一版本**的多个平台制品（galaxy-ops / galaxy-flow 必须 macOS-ARM / Linux-ARM /
- * Linux-X86 三平台齐备）。
+ * 一次录入**同一版本**的多个平台制品（galaxy-ops 必须 Linux x86_64 / ARM64 两平台齐备；
+ * galaxy-flow 等必须 macOS-ARM / Linux-ARM / Linux-X86 三平台齐备）。
  *
  * **只入队**（`202 Accepted`）：中心不再在一次请求里串行下载三个平台，而是把整批交给下载队列；
  * worker 先全部下载 + 校验 + 解析身份，任一不合格即整体失败（不落任何发布记录），
