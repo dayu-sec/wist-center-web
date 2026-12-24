@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 
 import { AppLayout } from "./components/AppLayout";
+import { AgentFleetPage } from "./components/AgentFleetPage";
 import { GatewayListPage } from "./components/GatewayListPage";
 import { GatewayDetailPage } from "./components/GatewayDetailPage";
 import { AgentDetailPage } from "./components/AgentDetailPage";
@@ -18,6 +19,8 @@ export function App() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<GatewayListPage />} />
+        {/* 中心级 Agent 总览：版本分布 + 按 agentd_id / IP / 主机名定位详情页。 */}
+        <Route path="/agents" element={<AgentFleetPage />} />
         {/* 网关详情分四个 tab（状态 / 绑定客户 / 运行时控制 / 升级）：
             每个分区都是独立路由，刷新、分享链接、浏览器后退都能回到同一张页。 */}
         <Route path="/gateways/:gatewayId" element={<GatewayDetailPage />} />

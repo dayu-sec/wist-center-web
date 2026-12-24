@@ -21,6 +21,7 @@ import {
   fetchGatewayBindingHistory,
   fetchAgentHistory,
   fetchAgentInvestigations,
+  fetchAllAgents,
   fetchGatewayHistory,
   fetchGatewayInstances,
   fetchGatewayLifecycle,
@@ -308,6 +309,17 @@ export function useGatewayAgentsForAll(gatewayIds: string[]) {
       );
     },
     refetchInterval: enabled ? 15_000 : false,
+    enabled,
+  });
+}
+
+export function useAllAgents() {
+  useAuthVersion();
+  const enabled = Boolean(getAdminApiToken());
+  return useQuery({
+    queryKey: ["all-agents"],
+    queryFn: fetchAllAgents,
+    refetchInterval: enabled ? 10_000 : false,
     enabled,
   });
 }

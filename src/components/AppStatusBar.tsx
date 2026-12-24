@@ -35,6 +35,8 @@ function describeRoute(pathname: string): RouteMeta {
   switch (pathname) {
     case "/":
       return { section: "monitoring", crumbs: ["网关态势"] };
+    case "/agents":
+      return { section: "monitoring", crumbs: ["Agent 总览"] };
     case "/instance":
       return { section: "ops", crumbs: ["网关管理"] };
     case "/release":

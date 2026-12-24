@@ -17,6 +17,7 @@ import { GatewayHealthBadge } from "./GatewayHealthBadge";
 import { GatewayHistoryChart } from "./GatewayHistoryChart";
 import { GatewayOnlineStatusBadge } from "./GatewayOnlineStatusBadge";
 import { agentListPath } from "./agentRoutes";
+import { filterDisplayAddresses } from "./agentAddresses";
 import styles from "./AgentDetailPage.module.css";
 
 /** 头部折叠前先露几个 IP（`bridge100…` 这类一次能报十几条）。 */
@@ -199,25 +200,31 @@ function Fact({
 }
 
 /**
- * IP 列表：先露前两条，其余折进 `<details>`。
- * 一台 Mac 常常同时报 `bridge100…107` / `utun100` / `en0` 十几条，全铺出来会吃掉半屏。
+ * IP 列表：先过滤掉虚拟网卡 / 回环 / 链路本地 / IPv6 本地地址，只展示物理网卡地址；
+ * 过滤后仍多于两条时再折进 `<details>`。
  */
 function IpList({ addresses }: { addresses: string[] }) {
-  if (addresses.length === 0) {
+  const { visible, hidden } = filterDisplayAddresses(addresses);
+  if (visible.length === 0) {
     return (
       <div className={styles.fact}>
         <span className={styles.factLabel}>IP</span>
-        <span className={styles.factValue}>—</span>
+        <span className={styles.factValue}>
+          {hidden > 0 ? `—（已过滤 ${hidden} 个虚拟/本地地址）` : "—"}
+        </span>
       </div>
     );
   }
-  const head = addresses.slice(0, IP_PREVIEW);
-  const rest = addresses.slice(IP_PREVIEW);
+  const head = visible.slice(0, IP_PREVIEW);
+  const rest = visible.slice(IP_PREVIEW);
   if (rest.length === 0) {
     return (
       <div className={styles.fact}>
         <span className={styles.factLabel}>IP</span>
         <code className={styles.factValueMono}>{head.join(" · ")}</code>
+        {hidden > 0 ? (
+          <span className={styles.ipsMore}>已过滤 {hidden} 个</span>
+        ) : null}
       </div>
     );
   }

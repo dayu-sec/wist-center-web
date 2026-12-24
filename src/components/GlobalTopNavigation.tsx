@@ -20,6 +20,17 @@ function IconOverview() {
   );
 }
 
+function IconAgents() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <circle cx="8" cy="4.2" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M3.4 13.2c0-2.2 2-3.6 4.6-3.6s4.6 1.4 4.6 3.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      <circle cx="2.2" cy="6.4" r="1.3" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="13.8" cy="6.4" r="1.3" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
 function IconInstance() {
   return (
     <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -100,6 +111,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     label: "监控",
     items: [
       { to: "/", label: "网关态势", icon: <IconOverview />, end: true },
+      { to: "/agents", label: "Agent 总览", icon: <IconAgents />, end: true },
       { to: "/interfaces", label: "接口说明", icon: <IconHealth />, end: true },
     ],
   },

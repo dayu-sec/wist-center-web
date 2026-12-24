@@ -134,6 +134,11 @@ export interface AgentStatusView {
   dataManifest: AgentDataManifest | null;
 }
 
+/** 中心级 Agent 总览行：`AgentStatusView` + 归属网关（用于跳转详情页 / 按网关定位）。 */
+export interface AgentFleetView extends AgentStatusView {
+  gatewayId: string;
+}
+
 /** 数据清单里的一条采集来源：来源类型 + 目标（文件路径 / exporter / 指标间隔 / auto）。 */
 export interface AgentDataSource {
   kind: string;
@@ -1941,6 +1946,16 @@ function normalizeAgentStatusView(payload: any): AgentStatusView {
   };
 }
 
+function normalizeAgentFleetView(payload: any): AgentFleetView {
+  return {
+    ...normalizeAgentStatusView(payload),
+    gatewayId: requiredString(
+      pick(payload, "gateway_id", "gatewayId"),
+      "agent.gatewayId",
+    ),
+  };
+}
+
 function exampleAgentStatus(gatewayId: string): AgentStatusView[] {
   return [
     {
@@ -2041,6 +2056,18 @@ function exampleAgentStatus(gatewayId: string): AgentStatusView[] {
       // 旧 agentd / 老网关：没报清单 —— 页面要能说“还没上报”，不是“什么数据都没有”。
       dataManifest: null,
     },
+  ];
+}
+
+function exampleFleetAgents(): AgentFleetView[] {
+  return [
+    ...exampleAgentStatus("gw-001").map((agent) => ({
+      ...agent,
+      gatewayId: "gw-001",
+    })),
+    ...exampleAgentStatus("gw-002")
+      .slice(0, 1)
+      .map((agent) => ({ ...agent, gatewayId: "gw-002" })),
   ];
 }
 
@@ -2304,6 +2331,20 @@ export async function fetchGatewayAgents(
       return { ...result, data: items.map(normalizeAgentStatusView) };
     },
   );
+}
+
+export async function fetchAllAgents(): Promise<ExampleResult<AgentFleetView[]>> {
+  const path = "/api/v1/admin/agents";
+  return fetchOrFallback(path, exampleFleetAgents).then(async (result) => {
+    if (result.source !== "real") return result;
+    const raw = result.data as any;
+    const items = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.agents)
+        ? raw.agents
+        : [];
+    return { ...result, data: items.map(normalizeAgentFleetView) };
+  });
 }
 
 export async function fetchGatewayLifecycle(

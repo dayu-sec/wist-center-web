@@ -19,6 +19,7 @@
     "test:gateway-detail-tabs": "tsx tests/gateway-detail-tabs.test.ts",
     "test:agent-data-manifest": "tsx tests/agent-data-manifest.test.ts",
     "test:agent-detail-route": "tsx tests/agent-detail-route.test.ts",
+    "test:agent-fleet": "tsx tests/agent-fleet.test.ts",
     "test:agent-manifest-presentation": "tsx tests/agent-manifest-presentation.test.ts",
     "test:sparkline": "tsx tests/sparkline.test.ts",
     "test:release-components": "tsx tests/release-components.test.ts",

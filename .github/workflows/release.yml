@@ -61,6 +61,10 @@ jobs:
       - name: Test (approver package push)
         run: npm run test:approver-package-push
 
+      # Agent 总览：版本统计与 agentd_id / IP / 主机名检索口径。
+      - name: Test (agent fleet)
+        run: npm run test:agent-fleet
+
   # 2. 构建多架构镜像并推送 ghcr.io。
   docker:
     needs: [verify]
