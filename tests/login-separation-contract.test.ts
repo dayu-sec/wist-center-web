@@ -25,6 +25,7 @@ const layout = read("components/AppLayout.tsx");
 const login = read("components/LoginPage.tsx");
 const statusBar = read("components/AppStatusBar.tsx");
 const detail = read("components/GatewayDetailPage.tsx");
+const consoleHelper = read("components/gatewayConsole.ts");
 
 // ① 未登录 / 401 时不渲染壳
 check(
@@ -77,17 +78,18 @@ check(
   "网关详情页头部必须展示客户 ID 与绑定状态（未绑定也要提示）",
 );
 
-// ⑤ 隔离 / 归档网关禁用控制台入口
+// ⑤ 隔离 / 归档网关禁用控制台入口（原因由 gatewayConsole 统一提供）
 check(
-  detail.includes("网关已隔离，解除隔离后才能打开控制台") &&
-    detail.includes("网关已归档，取消归档后才能打开控制台") &&
+  consoleHelper.includes("网关已隔离，解除隔离后才能打开控制台") &&
+    consoleHelper.includes("网关已归档，取消归档后才能打开控制台") &&
+    detail.includes("gatewayConsoleUnavailableReason") &&
     detail.includes("consoleLinkDisabled") &&
     detail.includes("aria-disabled=\"true\""),
   "隔离 / 归档网关必须禁用控制台入口并说明原因",
 );
 check(
-  detail.includes("href={`${base}/console/`}"),
-  "正常网关的控制台入口必须同标签页打开 /gateways/<id>/console/",
+  detail.includes("gatewayConsolePath(gatewayId)"),
+  "正常网关的控制台入口必须同标签页打开 /gateways/<id>/console/（经 gatewayConsolePath）",
 );
 
 console.log("center login separation contract test passed");

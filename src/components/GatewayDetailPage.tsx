@@ -33,6 +33,10 @@ import { agentDetailPath } from "./agentRoutes";
 import { GatewayHistoryChart } from "./GatewayHistoryChart";
 import { GatewayManualUpgradePanel } from "./GatewayManualUpgradePanel";
 import { GatewayOpsPanel } from "./GatewayOpsPanel";
+import {
+  gatewayConsolePath,
+  gatewayConsoleUnavailableReason,
+} from "./gatewayConsole";
 import { GatewayOnlineStatusBadge } from "./GatewayOnlineStatusBadge";
 import { effectivenessOf, type Effectiveness } from "./gatewayValidity";
 import { reachabilityOf } from "./gatewayReachability";
@@ -83,11 +87,10 @@ export function GatewayDetailPage() {
   const quarantined = Boolean(instance?.quarantinedAt);
   const archived = Boolean(instance?.archivedAt);
   // 隔离 / 归档的网关闭塞控制台入口（与中心代理侧拒绝条件一致）：点击后才 409 体验太差。
-  const consoleUnavailableReason = quarantined
-    ? "网关已隔离，解除隔离后才能打开控制台"
-    : archived
-      ? "网关已归档，取消归档后才能打开控制台"
-      : null;
+  const consoleUnavailableReason = gatewayConsoleUnavailableReason({
+    quarantined,
+    archived,
+  });
   // 「有效」= 可达 × 健康（文档 §3.6）：可达性优先用实例视图的三值，老后端退回状态视图。
   const effectiveness = effectivenessOf(
     reachabilityOf(instance ?? {}, gateway ?? undefined),
@@ -134,7 +137,7 @@ export function GatewayDetailPage() {
         ) : (
           <a
             className={styles.consoleLink}
-            href={`${base}/console/`}
+            href={gatewayConsolePath(gatewayId)}
             title="打开该网关的控制台（维护码由平台托管）"
           >
             网关控制台

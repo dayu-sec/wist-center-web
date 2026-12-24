@@ -1,6 +1,10 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  gatewayConsolePath,
+  gatewayConsoleUnavailableReason,
+} from "../src/components/gatewayConsole";
 
 // 契约测试（源码守卫）：网关维护码由平台托管，前端不再在浏览器保存/输入。
 //
@@ -57,6 +61,41 @@ const detail = read("components/GatewayDetailPage.tsx");
 check(
   detail.includes("维护码由平台托管"),
   "网关详情页的控制台入口提示应说明维护码由平台托管",
+);
+check(
+  panel.includes("gatewayConsolePath") && detail.includes("gatewayConsolePath"),
+  "详情页与运行时面板必须共用 gatewayConsolePath 拼控制台入口",
+);
+
+// 5) 控制台入口路径：网关 id 逐段编码，避免空格 / 斜杠 / 中文破坏路由。
+check(
+  gatewayConsolePath("gw-001") === "/gateways/gw-001/console/",
+  "普通网关 id 应直达 /gateways/<id>/console/",
+);
+check(
+  gatewayConsolePath("gw 1/2") === "/gateways/gw%201%2F2/console/",
+  "含空格 / 斜杠的网关 id 必须逐段编码",
+);
+check(
+  gatewayConsolePath("网关") === `/gateways/${encodeURIComponent("网关")}/console/`,
+  "含中文的网关 id 必须做 percent 编码",
+);
+
+// 6) 不可用原因：隔离优先于归档；两者都否 -> 可打开。
+check(
+  gatewayConsoleUnavailableReason({ quarantined: true, archived: true }) ===
+    "网关已隔离，解除隔离后才能打开控制台",
+  "同时隔离与归档时应优先提示隔离",
+);
+check(
+  gatewayConsoleUnavailableReason({ archived: true }) ===
+    "网关已归档，取消归档后才能打开控制台",
+  "归档网关应提示先取消归档",
+);
+check(
+  gatewayConsoleUnavailableReason({}) === null &&
+    gatewayConsoleUnavailableReason({ quarantined: false, archived: false }) === null,
+  "未隔离未归档的网关不应禁用控制台入口",
 );
 
 const statusBar = read("components/AppStatusBar.tsx");

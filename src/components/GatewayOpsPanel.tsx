@@ -23,6 +23,7 @@ import {
   formatDateTime,
 } from "./ui";
 import { useCopyFeedback } from "./copyFeedback";
+import { gatewayConsolePath } from "./gatewayConsole";
 import styles from "./GatewayOpsPanel.module.css";
 
 /**
@@ -146,7 +147,7 @@ export function GatewayOpsPanel({
         ) : (
           <a
             className={styles.secondary}
-            href={`/gateways/${encodeURIComponent(gatewayId)}/console/`}
+            href={gatewayConsolePath(gatewayId)}
             title="打开该网关的控制台（维护码由平台托管）"
           >
             网关控制台
