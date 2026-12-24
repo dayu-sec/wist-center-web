@@ -1,9 +1,18 @@
 # 更新日志
 
-本文件记录 `wist-center-web` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，
+本文件记录 `wist-center-web` 的所有重要变更。格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
 > 说明：0.1.3 之前未单独维护本文件；自 0.1.3 起记录。
+
+## [0.43.1-alpha] - 2026-12-24
+
+### 变更：网关控制台入口统一与契约测试
+
+- 抽出 `gatewayConsole` 公共 helper，统一网关详情页与运行时面板的控制台入口路径与不可用原因
+  （隔离 / 归档）；
+- 网关 ID 统一做 URL 段编码，补充控制台路径编码与不可用原因优先级测试；
+- 补充登录分离与控制台托管的源码契约测试断言。
 
 ## [0.43.0-alpha] - 2026-12-24
 
