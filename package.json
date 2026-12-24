@@ -1,7 +1,7 @@
 {
   "name": "wist-center-web",
   "private": true,
-  "version": "0.42.0",
+  "version": "0.43.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -40,7 +40,8 @@
     "preview": "vite preview",
     "test:agent-investigation": "tsx tests/agent-investigation.test.ts",
     "test:agent-investigation-presentation": "tsx tests/agent-investigation-presentation.test.ts",
-    "test:open-api-health": "tsx tests/open-api-health.test.ts"
+    "test:open-api-health": "tsx tests/open-api-health.test.ts",
+    "test:gateway-console-managed": "tsx tests/gateway-console-managed.test.ts"
   },
   "dependencies": {
     "@dayu-sec/wist-web-core": "github:dayu-sec/wist-web-core#v0.2.0",

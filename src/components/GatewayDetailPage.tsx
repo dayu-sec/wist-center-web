@@ -135,7 +135,7 @@ export function GatewayDetailPage() {
           <a
             className={styles.consoleLink}
             href={`${base}/console/`}
-            title="打开该网关的控制台（需输入网关签发的维护授权码）"
+            title="打开该网关的控制台（维护码由平台托管）"
           >
             网关控制台
           </a>

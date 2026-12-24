@@ -147,7 +147,7 @@ export function GatewayOpsPanel({
           <a
             className={styles.secondary}
             href={`/gateways/${encodeURIComponent(gatewayId)}/console/`}
-            title="打开该网关的控制台（需输入网关签发的维护授权码）"
+            title="打开该网关的控制台（维护码由平台托管）"
           >
             网关控制台
           </a>
@@ -177,6 +177,16 @@ export function GatewayOpsPanel({
         <span className={styles.hint}>
           体检会扫描容器日志与挂载（约 1–5 秒）；重启是异步的，进度见下方。
         </span>
+      </div>
+
+      <div className={styles.block}>
+        <div className={styles.blockHeader}>
+          <span className={styles.blockTitle}>网关维护授权码</span>
+          <Badge tone="gray">平台托管</Badge>
+        </div>
+        <p className={styles.muted}>
+          网关维护授权码由平台统一托管，无需在此填写；从本页打开网关控制台时会自动使用。若提示失效，请联系管理员在「资源管理」更新该网关条目。
+        </p>
       </div>
 
       {diagnose.error ? (
