@@ -136,4 +136,17 @@ assert(!("top" in loginsBody), "logins 不得带 disk 参数");
 const loadBody = buildInvestigationLaunchBody({ topic: "load", top: 5 });
 assert(Object.keys(loadBody).join(",") === "topic", "无参数题面只发 topic");
 
+// 6) 暴露面：固定端口模式已删除，请求体只带 topic（端口由调查发现）。
+const exposureBody = buildInvestigationLaunchBody({
+  topic: "exposure",
+  top: 5,
+  reason: "核查",
+});
+assert(!("probe" in exposureBody), "暴露面不再接受 probe 参数");
+assert(!("top" in exposureBody), "exposure 不得带 disk 参数");
+assert(
+  exposureBody.topic === "exposure" && exposureBody.reason === "核查",
+  `exposure 请求体不对：${JSON.stringify(exposureBody)}`,
+);
+
 console.log("agent-investigation contract: ok");

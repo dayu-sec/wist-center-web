@@ -31,6 +31,7 @@ const {
   describeDispatchError,
   outcomeLabel,
   outcomeTone,
+  lightProbeSummary,
   prettyJson,
 } = await import("../src/components/agentInvestigationPresentation");
 const { ApiError } = await import("../src/api/admin");
@@ -102,6 +103,50 @@ assert(
     .error !== undefined,
   "非法整数要在页面报错",
 );
+// 1d) 暴露面调查不需要页面填端口：页面只发 topic，由中心自动选端口。
+const exposure = buildInvestigationLaunchInput(
+  "exposure",
+  EMPTY_INVESTIGATION_FORM,
+  "",
+);
+assert(
+  exposure.input !== undefined && !("probe" in exposure.input),
+  "页面不应要求填写探测端口",
+);
+
+// 1e) 灯塔探测授权回执：签发要列出灯塔/端口；跳过要说清原因。
+assert(
+  lightProbeSummary({
+    queued: true,
+    targets: [443],
+    lighthouses: [{ lighthouseId: "internal-X4" }, { lighthouseId: "internet" }],
+    expiresAt: "2026-12-26T02:54:03Z",
+  }) ===
+    "已向 internal-X4、internet 签发灯塔探测授权，端口 443，2026-12-26T02:54:03Z 前有效。",
+  "queued 回执要列出灯塔与端口",
+);
+assert(
+  lightProbeSummary({
+    queued: true,
+    portsSource: "discovered",
+    targets: [],
+    lighthouses: [{ lighthouseId: "internal-X4" }],
+  }) === "已向 internal-X4 签发灯塔探测授权，探测端口由本次暴露面调查发现。",
+  "发现模式下端口不在签发时列出，要说明由调查发现",
+);
+assert(
+  lightProbeSummary({ queued: false, reason: "no_probe_ports" })?.includes(
+    "先完成一次暴露面调查",
+  ) === true,
+  "no_probe_ports 要指向先做暴露面调查",
+);
+assert(
+  lightProbeSummary({ queued: false, reason: "no_customer_binding" })?.includes(
+    "网关还没绑定客户",
+  ) === true,
+  "no_customer_binding 要说清绑定",
+);
+assert(lightProbeSummary(null) === null, "无回执不输出");
 
 // 2) 任务状态：闭集，未知状态原样（不猜成“已完成”）。
 //    `expired` / `superseded` 也是终态，但它们**没执行过** —— 不能给「已回执」。
@@ -166,6 +211,8 @@ const cases: Array<[string, string]> = [
   ["investigation_quota_exceeded", "这一小时的调查次数用尽，等一下再试。"],
   ["agent_investigate_unsupported", "该网关的 gwlinkd 版本太旧，不支持下发调查（需 ≥ 0.22）。"],
   ["agent_not_found", "中心还没见过这台 Agent（等它上报一次状态）。"],
+  ["light_not_configured", "灯塔探测不可用：检查中心 [light] 配置、网关客户绑定与已注册灯塔。"],
+  ["light_register_failed", "签发灯塔探测授权失败：检查中心存储与灯塔配置。"],
 ];
 for (const [code, expected] of cases) {
   assert(describeErrorCode(code, 400) === expected, `${code} 的文案不对`);

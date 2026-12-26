@@ -313,6 +313,30 @@ export interface AgentInvestigationDispatched {
   commandId: string;
   topic: string;
   state: string;
+  /** 暴露面调查的灯塔探测授权签发结果（其它题面 / 旧中心没有）。 */
+  lightProbe?: AgentLightProbeOutcome | null;
+}
+
+/** 一座灯塔的探测许可（下发回执里的引用，不含取件号）。 */
+export interface AgentLightProbePermit {
+  lighthouseId: string;
+  vantageId: string;
+  kind: string;
+  probeId: string;
+  endpoint: string;
+}
+
+/** 中心对本次暴露面调查的灯塔探测授权签发结果。 */
+export interface AgentLightProbeOutcome {
+  queued: boolean;
+  /** `queued=false` 时的跳因：no_probe_ports / no_customer_binding / no_lighthouse_registered。 */
+  reason?: string;
+  mode?: string;
+  /** `discovered`（端口由本次暴露面调查发现）。 */
+  portsSource?: string;
+  targets?: number[];
+  lighthouses?: AgentLightProbePermit[];
+  expiresAt?: string;
 }
 
 /** 调查下发参数（按题面过滤：只发送当前题面允许的参数）。 */
@@ -3821,6 +3845,38 @@ export function buildInvestigationLaunchBody(
   return body;
 }
 
+function normalizeAgentLightProbe(raw: any): AgentLightProbeOutcome | null {
+  if (!raw || typeof raw !== "object") return null;
+  const queued = Boolean(pick(raw, "queued"));
+  const lighthousesRaw = pick(raw, "lighthouses");
+  const lighthouses = Array.isArray(lighthousesRaw)
+    ? lighthousesRaw.map((item) => ({
+        lighthouseId: requiredString(
+          pick(item, "lighthouse_id", "lighthouseId"),
+          "lightProbe.lighthouseId",
+        ),
+        vantageId: optionalString(pick(item, "vantage_id", "vantageId")) ?? "",
+        kind: optionalString(pick(item, "kind")) ?? "",
+        probeId: optionalString(pick(item, "probe_id", "probeId")) ?? "",
+        endpoint: optionalString(pick(item, "endpoint")) ?? "",
+      }))
+    : undefined;
+  const targetsRaw = pick(raw, "targets");
+  const targets = Array.isArray(targetsRaw)
+    ? targetsRaw.filter((port): port is number => typeof port === "number")
+    : undefined;
+  return {
+    queued,
+    reason: nullableString(raw, "reason") ?? undefined,
+    mode: nullableString(raw, "mode") ?? undefined,
+    portsSource:
+      nullableString(raw, "ports_source", "portsSource") ?? undefined,
+    targets,
+    lighthouses,
+    expiresAt: nullableString(raw, "expires_at", "expiresAt") ?? undefined,
+  };
+}
+
 /** 对某台 Agent 发起一次调查（中心铸 `command_id`，一路透传到报告与证据库索引）。 */
 export async function launchAgentInvestigation(
   gatewayId: string,
@@ -3849,6 +3905,9 @@ export async function launchAgentInvestigation(
     ),
     topic: requiredString(raw?.topic, "investigation.topic"),
     state: requiredString(raw?.state, "investigation.state"),
+    lightProbe: normalizeAgentLightProbe(
+      pick(raw, "light_probe", "lightProbe"),
+    ),
   };
 }
 
@@ -4076,4 +4135,121 @@ export async function runOpenApiExe(token: string): Promise<OpenApiExeReport> {
     method: "POST",
     body: JSON.stringify({ token }),
   });
+}
+
+// ── 客户探测授权（中心签发的灯塔测试许可） ──
+
+/** 授权状态：待灯塔拉取 / 已被拉取 / 已过期（后端由 expires_at + pulled_at 推导）。 */
+export type LightAuthorizationStatus =
+  | "pending"
+  | "pulled"
+  | "expired"
+  | (string & {});
+
+export interface LightAuthorization {
+  probeId: string;
+  lighthouseId: string;
+  vantageId: string;
+  /** `internet`（共享互联网灯塔）| `internal`（gateway-stack 办公灯塔）。 */
+  kind: string;
+  /** 被测试客户（tenant）。 */
+  tenantId: string;
+  envId: string;
+  agentId: string;
+  mode: string;
+  ports: number[];
+  status: LightAuthorizationStatus;
+  createdAt: string;
+  expiresAt: string;
+  pulledAt: string | null;
+  lighthouseEndpoint: string | null;
+  nodeGatewayId: string | null;
+}
+
+export interface LightAuthorizationQuery {
+  tenantId?: string;
+  lighthouseId?: string;
+  agentId?: string;
+  limit?: number;
+}
+
+function normalizeLightAuthorization(raw: any): LightAuthorization {
+  const portsRaw = pick(raw, "ports");
+  const ports = Array.isArray(portsRaw)
+    ? portsRaw.filter((port): port is number => typeof port === "number")
+    : [];
+  return {
+    probeId: requiredString(
+      pick(raw, "probe_id", "probeId"),
+      "lightAuthorization.probeId",
+    ),
+    lighthouseId: requiredString(
+      pick(raw, "lighthouse_id", "lighthouseId"),
+      "lightAuthorization.lighthouseId",
+    ),
+    vantageId:
+      optionalString(pick(raw, "vantage_id", "vantageId")) ?? "",
+    kind: requiredString(pick(raw, "kind"), "lightAuthorization.kind"),
+    tenantId: requiredString(
+      pick(raw, "tenant_id", "tenantId"),
+      "lightAuthorization.tenantId",
+    ),
+    envId: optionalString(pick(raw, "env_id", "envId")) ?? "",
+    agentId: requiredString(
+      pick(raw, "agent_id", "agentId"),
+      "lightAuthorization.agentId",
+    ),
+    mode: optionalString(pick(raw, "mode")) ?? "",
+    ports,
+    status: requiredString(
+      pick(raw, "status"),
+      "lightAuthorization.status",
+    ) as LightAuthorizationStatus,
+    createdAt: requiredString(
+      pick(raw, "created_at", "createdAt"),
+      "lightAuthorization.createdAt",
+    ),
+    expiresAt: requiredString(
+      pick(raw, "expires_at", "expiresAt"),
+      "lightAuthorization.expiresAt",
+    ),
+    pulledAt: nullableString(raw, "pulled_at", "pulledAt"),
+    lighthouseEndpoint: nullableString(
+      raw,
+      "lighthouse_endpoint",
+      "lighthouseEndpoint",
+    ),
+    nodeGatewayId: nullableString(raw, "node_gateway_id", "nodeGatewayId"),
+  };
+}
+
+/**
+ * 中心签发给客户的探测授权列表（`GET /api/v1/admin/lighthouse/tasks`，新→旧）。
+ *
+ * **刻意不回落示例**：授权列表要回答「给哪个客户授过权、灯塔拉了没有」，
+ * 示例数据会让人把假授权当成真实签发记录。
+ */
+export async function fetchLightAuthorizations(
+  query: LightAuthorizationQuery = {},
+): Promise<LightAuthorization[]> {
+  const params = new URLSearchParams({
+    limit: String(query.limit ?? 200),
+  });
+  for (const [key, value] of [
+    ["tenant_id", query.tenantId],
+    ["lighthouse_id", query.lighthouseId],
+    ["agent_id", query.agentId],
+  ] as const) {
+    const trimmed = value?.trim();
+    if (trimmed) params.set(key, trimmed);
+  }
+  const raw = await requestJson<any>(
+    `/api/v1/admin/lighthouse/tasks?${params.toString()}`,
+  );
+  const items = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.tasks)
+      ? raw.tasks
+      : [];
+  return items.map(normalizeLightAuthorization);
 }

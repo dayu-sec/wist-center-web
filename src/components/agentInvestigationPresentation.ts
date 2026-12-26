@@ -232,6 +232,51 @@ export function describeLaunchError(error: unknown): string {
   return `下发失败：${String(error)}`;
 }
 
+/**
+ * 暴露面调查的灯塔探测授权回执文案。
+ *
+ * `queued=true`：已向哪些灯塔签发、哪些端口；`queued=false`：为什么没签发（不能只说“无授权”）。
+ */
+export function lightProbeSummary(
+  view: {
+    queued: boolean;
+    reason?: string;
+    portsSource?: string;
+    targets?: number[];
+    lighthouses?: { lighthouseId: string }[];
+    expiresAt?: string;
+  } | null
+  | undefined,
+): string | null {
+  if (!view) return null;
+  if (!view.queued) {
+    switch (view.reason) {
+      case "no_probe_ports":
+        return "未签发灯塔探测授权：最近一次暴露面调查没有可用的 TCP 监听端口（先完成一次暴露面调查后再发起）。";
+      case "no_customer_binding":
+        return "未签发灯塔探测授权：网关还没绑定客户。";
+      case "no_lighthouse_registered":
+        return "未签发灯塔探测授权：没有已注册的灯塔节点。";
+      default:
+        return `未签发灯塔探测授权${view.reason ? `（${view.reason}）` : ""}。`;
+    }
+  }
+  const ids = (view.lighthouses ?? [])
+    .map((item) => item.lighthouseId)
+    .filter(Boolean);
+  const ports = (view.targets ?? []).join(", ");
+  const parts = [
+    ids.length > 0 ? `已向 ${ids.join("、")} 签发灯塔探测授权` : "已签发灯塔探测授权",
+  ];
+  if (ports) {
+    parts.push(`端口 ${ports}`);
+  } else if (view.portsSource === "discovered" || view.targets?.length === 0) {
+    parts.push("探测端口由本次暴露面调查发现");
+  }
+  if (view.expiresAt) parts.push(`${view.expiresAt} 前有效`);
+  return `${parts.join("，")}。`;
+}
+
 export function describeErrorCode(
   code: string | undefined,
   status: number,
@@ -259,6 +304,10 @@ export function describeErrorCode(
       return "该网关的 gwlinkd 版本太旧，不支持下发调查（需 ≥ 0.22）。";
     case "agent_not_found":
       return "中心还没见过这台 Agent（等它上报一次状态）。";
+    case "light_not_configured":
+      return "灯塔探测不可用：检查中心 [light] 配置、网关客户绑定与已注册灯塔。";
+    case "light_register_failed":
+      return "签发灯塔探测授权失败：检查中心存储与灯塔配置。";
     default:
       return `下发失败（${code ?? status}）：${detail ?? ""}`;
   }

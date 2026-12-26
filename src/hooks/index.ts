@@ -32,6 +32,7 @@ import {
   fetchGatewayUpgradeScript,
   fetchGatewayUptime,
   fetchJobs,
+  fetchLightAuthorizations,
   fetchPackageLatest,
   fetchPackageSources,
   fetchReleases,
@@ -63,6 +64,7 @@ import {
   type CreateUpgradePlanCommand,
   type GetGatewayInitialConfigCommand,
   type GatewayUpgradeScriptCommand,
+  type LightAuthorizationQuery,
   type PlanRefCommand,
   type PublishReleaseBatchCommand,
   type PublishReleaseCommand,
@@ -732,6 +734,22 @@ export function useJobs(query: AdminJobQuery = {}) {
       const jobs = result.state.data ?? [];
       return jobs.some((job) => !isAdminJobTerminal(job.state)) ? 2000 : false;
     },
+    enabled,
+  });
+}
+
+/**
+ * 客户探测授权列表（`GET /api/v1/admin/lighthouse/tasks`，新→旧）。
+ *
+ * 5s 轮询：授权是「刚下发 → 灯塔拉取 → 过期」的短生命周期状态，打开页面就能看到变化。
+ */
+export function useLightAuthorizations(query: LightAuthorizationQuery = {}) {
+  useAuthVersion();
+  const enabled = Boolean(getAdminApiToken());
+  return useQuery({
+    queryKey: ["light-authorizations", query],
+    queryFn: () => fetchLightAuthorizations(query),
+    refetchInterval: 5000,
     enabled,
   });
 }

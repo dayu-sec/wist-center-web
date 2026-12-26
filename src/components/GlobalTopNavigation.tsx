@@ -90,6 +90,16 @@ function IconJobs() {
   );
 }
 
+function IconProbe() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <circle cx="7" cy="7" r="4.4" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <circle cx="7" cy="7" r="1.4" fill="currentColor" />
+      <path d="M10.4 10.4 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function IconHealth() {
   return (
     <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -112,6 +122,13 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/", label: "网关态势", icon: <IconOverview />, end: true },
       { to: "/agents", label: "Agent 总览", icon: <IconAgents />, end: true },
+      // 中心签发给客户的探测授权（暴露面调查的灯塔许可）——监控组里只读回看。
+      {
+        to: "/light-authorizations",
+        label: "探测授权",
+        icon: <IconProbe />,
+        end: true,
+      },
       { to: "/interfaces", label: "接口说明", icon: <IconHealth />, end: true },
     ],
   },

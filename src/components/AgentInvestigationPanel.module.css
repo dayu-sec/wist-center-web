@@ -160,6 +160,7 @@
   font-size: 11.5px;
 }
 
+
 .field input:focus-visible {
   outline: none;
   border-color: var(--accent);
@@ -180,6 +181,30 @@
 .notice code {
   font-family: var(--font-mono);
   font-size: 10.5px;
+}
+
+.probeNotice,
+.probeMuted {
+  margin-top: 4px;
+  line-height: 1.5;
+}
+
+.probeNotice {
+  color: var(--text-2);
+}
+
+.probeMuted {
+  color: var(--warn);
+}
+
+.probeLink {
+  margin-left: 4px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.probeLink:hover {
+  text-decoration: underline;
 }
 
 .error {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import {
   INVESTIGATION_TOPICS,
   type AgentDataManifest,
@@ -16,6 +17,7 @@ import {
   describeDispatchError,
   describeLaunchError,
   evidenceLabel,
+  lightProbeSummary,
   outcomeLabel,
   outcomeTone,
   prettyJson,
@@ -158,6 +160,16 @@ export function AgentInvestigationPanel({
       <div className={styles.hint}>
         {selected?.hint}。调查在客户机上跑几十秒到两分钟，报告只进证据库；
         这里看到的是任务进度，正文按需读取。
+        {effectiveTopic === "exposure" ? (
+          <>
+            {" "}
+            暴露面调查会自动向灯塔签发探测授权，灯塔只实测本次调查发现到的监听端口；可在{" "}
+            <Link className={styles.probeLink} to="/light-authorizations">
+              探测授权
+            </Link>{" "}
+            页查看。
+          </>
+        ) : null}
       </div>
 
       {effectiveTopic === "disk" ? (
@@ -247,6 +259,25 @@ export function AgentInvestigationPanel({
       {launch.isSuccess ? (
         <div className={styles.notice}>
           已下发（<code>{launch.data.commandId}</code>），状态会随网关上自动更新。
+          {launch.data.lightProbe ? (
+            <div
+              className={
+                launch.data.lightProbe.queued
+                  ? styles.probeNotice
+                  : styles.probeMuted
+              }
+            >
+              {lightProbeSummary(launch.data.lightProbe)}
+              {launch.data.lightProbe.queued ? (
+                <Link
+                  className={styles.probeLink}
+                  to="/light-authorizations"
+                >
+                  查看探测授权 →
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

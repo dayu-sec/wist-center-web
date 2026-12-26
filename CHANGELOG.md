@@ -5,6 +5,23 @@
 
 > 说明：0.1.3 之前未单独维护本文件；自 0.1.3 起记录。
 
+## [Unreleased]
+
+### 新增
+
+- 新增「探测授权」页 `/light-authorizations`（左侧导航「监控 → 探测授权」）：只读展示中心签发给
+  客户的灯塔探测许可（客户 / 灯塔 / Agent / 状态 / 时间 / 端点，含 7 天内过期历史），支持按
+  客户 / 灯塔 / Agent / 数量过滤；新增 `fetchLightAuthorizations` API、hook 与契约测试
+  （`npm run test:light-authorizations`）。
+- 暴露面调查面板：提示暴露面调查会自动向灯塔签发探测授权并仅实测本次发现到的监听端口；
+  下发回执展示 `light_probe` 签发结果（已签发灯塔列表 / 未签发原因 /
+  “探测端口由本次暴露面调查发现”文案）并跳转探测授权页；补充 `light_not_configured` /
+  `light_register_failed` 错误文案。
+
+### 测试
+
+- 新增 `light-authorizations-contract.test.ts` 与 `lightProbeSummary` 展示文案测试。
+
 ## [0.43.1-alpha] - 2026-12-24
 
 ### 变更：网关控制台入口统一与契约测试
