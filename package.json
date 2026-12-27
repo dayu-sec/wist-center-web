@@ -9,6 +9,8 @@
     "test:agent-package-push": "tsx tests/agent-package-push-contract.test.ts",
     "test:approver-package-push": "tsx tests/approver-package-push-contract.test.ts",
     "test:knowledge-package-push": "tsx tests/knowledge-package-push-contract.test.ts",
+    "test:weak-password-dictionary-push": "tsx tests/weak-password-dictionary-push-contract.test.ts",
+    "test:certificate-push": "tsx tests/certificate-push-contract.test.ts",
     "test:artifact-name": "tsx tests/artifact-name.test.ts",
     "test:package-form": "tsx tests/package-form.test.ts",
     "test:gateway-targets": "tsx tests/gateway-target-selection.test.ts",

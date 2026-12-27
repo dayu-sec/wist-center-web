@@ -4,6 +4,8 @@ import { UpgradePlanCreatePanel } from "./UpgradePlanCreatePanel";
 import { AgentPackagePushPanel } from "./AgentPackagePushPanel";
 import { ApproverPackagePushPanel } from "./ApproverPackagePushPanel";
 import { KnowledgePackagePushPanel } from "./KnowledgePackagePushPanel";
+import { WeakPasswordDictionaryPushPanel } from "./WeakPasswordDictionaryPushPanel";
+import { CertificatePushPanel } from "./CertificatePushPanel";
 import { WparseReleasePanel } from "./WparseReleasePanel";
 import { UPGRADE_COMPONENTS } from "./releaseComponents";
 import styles from "./ReleaseWorkspace.module.css";
@@ -14,6 +16,8 @@ type ReleaseFlow =
   | `upgrade:${string}`
   | "agent-package"
   | "approver-package"
+  | "weak-password-dictionary"
+  | "certificate"
   | "knowledge"
   | "wparse-rules"
   | "wparse-infra";
@@ -23,7 +27,7 @@ type Flow = { key: ReleaseFlow; name: string; tagline?: string };
 /**
  * 发布方式分三组，避免把「升级」「分发」和「推内容 / 规则」混在一排：
  * - 升级：① 宿主组件升级安装；
- * - 分发：② Agent 包下发、③ 审批终端包下发；
+ * - 分发：② Agent 包下发、③ 审批终端包下发、弱口令字典下发、证书下发；
  * - 内容与配置：④ 知识库、⑤ wparse-rules、⑥ wparse-infra。
  */
 const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
@@ -48,6 +52,16 @@ const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
         key: "approver-package",
         name: "审批终端包下发",
         tagline: "推到网关审批终端包管理",
+      },
+      {
+        key: "weak-password-dictionary",
+        name: "弱口令字典下发",
+        tagline: "切为网关当前生效字典",
+      },
+      {
+        key: "certificate",
+        name: "证书下发",
+        tagline: "中心 CA 根落到网关身份目录",
       },
     ],
   },
@@ -75,7 +89,9 @@ const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
  * ① 升级安装 —— `wist-gateway-stack` / `galaxy-ops` / `galaxy-flow` / `wist-gwlinkd` 推到网关，
  *    中心决定、装下去（gwlinkd 自己覆盖二进制，重启后核对版本回执）；
  * ② Agent 包下发 —— `wist-agentd` 推到网关的包管理，是否升级由网关决定；
- * ③ 审批终端包下发 —— `wist-approve` 推到网关的审批终端包管理，审批人从网关下载。
+ * ③ 审批终端包下发 —— `wist-approve` 推到网关的审批终端包管理，审批人从网关下载；
+ * ④ 弱口令字典下发 —— `wist-weak-passwords` 字典包推到网关，校验后切为当前生效字典；
+ * ⑤ 证书下发 —— 中心公开证书（CA-G 根 / 服务端 CA 根）推到网关宿主侧身份目录，不重建网关。
  *
  * 包本身的录入/历史见「安装包管理」页。
  */
@@ -139,6 +155,10 @@ export function ReleasePage() {
             <AgentPackagePushPanel />
           ) : activeFlow === "approver-package" ? (
             <ApproverPackagePushPanel />
+          ) : activeFlow === "weak-password-dictionary" ? (
+            <WeakPasswordDictionaryPushPanel />
+          ) : activeFlow === "certificate" ? (
+            <CertificatePushPanel />
           ) : activeFlow === "knowledge" ? (
             <KnowledgePackagePushPanel />
           ) : activeFlow === "wparse-rules" ? (

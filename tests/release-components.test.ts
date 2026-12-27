@@ -3,6 +3,7 @@ import {
   APPROVER_PACKAGE_COMPONENTS,
   KNOWLEDGE_PACKAGE_COMPONENTS,
   MANUAL_GATEWAY_UPGRADE_COMPONENTS,
+  WEAK_PASSWORD_PACKAGE_COMPONENTS,
   UPGRADE_COMPONENTS,
   manualUpgradeComponentLabel,
   normalizeReleaseVersion,
@@ -87,6 +88,31 @@ assert(
   knowledge?.platforms === undefined,
   "wist-knowledge 是单制品，不应带 platforms",
 );
+
+// 弱口令字典是独立字典库（单制品、无平台）：安装包页要有它自己的录入标签。
+const weakPasswords = RELEASE_TARGETS.find(
+  (target) => target.component === "wist-weak-passwords",
+);
+assert(weakPasswords !== undefined, "包管理缺少 wist-weak-passwords 目标");
+assert(
+  weakPasswords?.name === "弱口令字典",
+  `弱口令字典目标名称不对：${weakPasswords?.name}`,
+);
+assert(
+  weakPasswords?.platforms === undefined,
+  "wist-weak-passwords 是单制品，不应带 platforms",
+);
+assert(
+  WEAK_PASSWORD_PACKAGE_COMPONENTS.length === 1 &&
+    WEAK_PASSWORD_PACKAGE_COMPONENTS[0] === "wist-weak-passwords",
+  `弱口令字典下发只发 wist-weak-passwords：${WEAK_PASSWORD_PACKAGE_COMPONENTS.join(",")}`,
+);
+for (const component of WEAK_PASSWORD_PACKAGE_COMPONENTS) {
+  assert(
+    managed.has(component),
+    `包管理缺少弱口令字典下发组件 ${component} 的托管目标`,
+  );
+}
 
 // wist-agentd 是多平台组件，额外包含 Windows x86_64 制品。
 const agentd = RELEASE_TARGETS.find(

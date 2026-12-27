@@ -31,18 +31,23 @@ import styles from "./PlanForm.module.css";
  *
  * 两种落地共用这一份表单，差别只有三处（由 props 表达）：
  *   - `action`：计划动作值（`push-agent-package` / `push-approver-package` /
- *     `push-knowledge-package`）；
+ *     `push-weak-password-dictionary` / `push-knowledge-package` / `push-certificate`）；
  *   - `buildSpec`：动作参数（知识库多一个 `activate`）；
  *   - `activateOption`：是否显示「录入后立即激活」开关。
+ *   - `modeOptions`：无发布版本时改用固定选项（证书下发：选证书类型）。
  */
 export interface PackagePushPanelProps {
   action: string;
-  /** 只发一个组件（与后端 `GatewayUpgradePlan` 的单组件目标一致）。 */
-  component: string;
+  /** 只发一个组件（与后端 `GatewayUpgradePlan` 的单组件目标一致）；给了 `modeOptions` 时可不传。 */
+  component?: string;
   title: string;
   subtitle: string;
-  /** 版本选择块的标题，如「Agent 包版本（wist-agentd）」。 */
+  /** 版本选择块的标题，如「Agent 包版本（wist-agentd）」；`modeOptions` 时是选项块标题。 */
   versionLabel: string;
+  /** 无发布版本时改用固定选项（证书下发：选证书类型）替代版本块。 */
+  modeOptions?: readonly { value: string; name: string; note?: string }[];
+  /** `modeOptions` 块右侧说明。 */
+  modeNote?: string;
   /** 动作参数拼装：`activate` 只在 `activateOption` 时由用户勾选。 */
   buildSpec: (component: string, version: string, activate: boolean) => string;
   /** 是否显示「录入后立即激活」开关（知识库：录入 ≠ 生效）。 */
@@ -60,10 +65,12 @@ function defaultDeadlineLocal(): string {
 
 export function PackagePushPanel({
   action,
-  component,
+  component = "",
   title,
   subtitle,
   versionLabel,
+  modeOptions,
+  modeNote,
   buildSpec,
   activateOption = false,
 }: PackagePushPanelProps) {
@@ -72,10 +79,14 @@ export function PackagePushPanel({
   const gateways = statusData?.data ?? [];
   // 隔离的网关不进候选（中心会在建计划时 409）。
   const fleetSources = useDispatchableFleet(gateways);
-  const releases = useReleasesForComponents([component]);
-  const versions = releases.versions[component] ?? [];
+  const modeActive = modeOptions !== undefined;
+  const releases = useReleasesForComponents(
+    modeActive || component === "" ? [] : [component],
+  );
+  const versions = modeActive ? [] : (releases.versions[component] ?? []);
 
   const [version, setVersion] = useState("");
+  const [mode, setMode] = useState(modeOptions?.[0]?.value ?? "");
   const [activate, setActivate] = useState(false);
   const [phaseCount, setPhaseCount] = useState(3);
   // 执行约束（服务端要求 `deadline_at` 为 RFC3339、`timeout_seconds` 为正）。
@@ -85,7 +96,7 @@ export function PackagePushPanel({
 
   // 机队 / 版本只要有一头是**示例数据**，就不能拿去建计划（目标 id 与版本都不存在）。
   const exampleFleet = statusData?.source === "example";
-  const exampleVersions = releases.source === "example";
+  const exampleVersions = !modeActive && releases.source === "example";
   const exampleData = exampleFleet || exampleVersions;
 
   // 下发目标：默认全选在线，可逐台取消 / 加回（选中范围就是灰度切分的范围）。
@@ -111,10 +122,12 @@ export function PackagePushPanel({
   const deadline = new Date(deadlineLocal);
   const deadlineValid = !Number.isNaN(deadline.getTime());
   // 版本必选：中心按 `(component, target_version)` 反查已发布制品；空版本派生不出地址。
+  // `modeOptions` 场景没有发布版本：选中的选项就是目标组件（证书类型）。
+  const selectionReady = modeActive ? mode !== "" : version !== "";
   const canSubmit =
     !mutation.isPending &&
     !exampleData &&
-    version !== "" &&
+    selectionReady &&
     selected.length > 0 &&
     !phasePlan.error &&
     deadlineValid &&
@@ -122,11 +135,11 @@ export function PackagePushPanel({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!deadlineValid || version === "") return;
+    if (!deadlineValid || !selectionReady) return;
     // 阶段由**中心服务端**按阶梯切；这里只给阶段数。版本落成 `spec`（与升级同形的 `{"targets":[…]}`）。
     mutation.mutate({
       action,
-      spec: buildSpec(component, version, activate),
+      spec: buildSpec(modeActive ? mode : component, version, activate),
       targetIds: selected,
       phaseCount: effectivePhaseCount,
       deadlineAt: deadline.toISOString(),
@@ -134,6 +147,8 @@ export function PackagePushPanel({
       batchSize,
     });
   }
+
+  const selectedMode = modeOptions?.find((option) => option.value === mode);
 
   const plan = mutation.data?.data;
 
@@ -144,15 +159,48 @@ export function PackagePushPanel({
           <div className={styles.blockHeader}>
             <span className={styles.blockTitle}>{versionLabel}</span>
             <span className={styles.sectionNote}>
-              从「制品管理」里已托管的版本中选
+              {modeActive
+                ? (modeNote ?? "选择要下发的项")
+                : "从「制品管理」里已托管的版本中选"}
             </span>
           </div>
-          <VersionTabs
-            versions={versions}
-            value={version}
-            onChange={setVersion}
-            emptyLabel="该组件暂无已托管版本"
-          />
+          {modeOptions !== undefined ? (
+            <div className={styles.versionGroups}>
+              <div className={styles.versionGroup}>
+                <div
+                  className={styles.versionTabs}
+                  role="group"
+                  aria-label={versionLabel}
+                >
+                  {modeOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={mode === option.value}
+                      className={
+                        mode === option.value
+                          ? `${styles.versionTab} ${styles.versionTabActive}`
+                          : styles.versionTab
+                      }
+                      onClick={() => setMode(option.value)}
+                    >
+                      {option.name}
+                    </button>
+                  ))}
+                </div>
+                {selectedMode?.note ? (
+                  <span className={styles.formNote}>{selectedMode.note}</span>
+                ) : null}
+              </div>
+            </div>
+          ) : (
+            <VersionTabs
+              versions={versions}
+              value={version}
+              onChange={setVersion}
+              emptyLabel="该组件暂无已托管版本"
+            />
+          )}
         </div>
 
         <GatewayTargetBlock

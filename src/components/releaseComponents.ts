@@ -24,6 +24,31 @@ export const APPROVER_PACKAGE_COMPONENTS = ["wist-approve"] as const;
 /** 「知识库包下发」只发这一个组件（知识库是内容包，单制品、无平台）。 */
 export const KNOWLEDGE_PACKAGE_COMPONENTS = ["wist-knowledge"] as const;
 
+/** 「弱口令字典下发」只发这一个组件（独立字典库，单制品、无平台）。 */
+export const WEAK_PASSWORD_PACKAGE_COMPONENTS = [
+  "wist-weak-passwords",
+] as const;
+
+/**
+ * 「证书下发」可选的证书类型（与 Rust 侧 `wist_control::CERTIFICATE_KIND_*` 同值）。
+ *
+ * 只列中心**公开证书**（不含私钥、不含按节点签发的 intermediate）：
+ * - `center-ca-g`：中心 CA-G 根（`gateway-client-ca.pem`，共享灯塔验 agent 证书链的信任锚）；
+ * - `center-ca-s`：中心服务端 CA（`control-center.pem`，中心 TLS 信任锚）。
+ */
+export const CERTIFICATE_PUSH_KINDS = [
+  {
+    value: "center-ca-g",
+    name: "中心 CA-G 根",
+    note: "gateway-client-ca.pem · 共享灯塔验 agent 证书链的信任锚",
+  },
+  {
+    value: "center-ca-s",
+    name: "中心服务端 CA",
+    note: "control-center.pem · 中心 TLS 信任锚（自签中心）",
+  },
+] as const;
+
 /**
  * 网关详情页「手动升级」可选的组件。
  *

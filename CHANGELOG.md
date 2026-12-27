@@ -5,6 +5,22 @@
 
 > 说明：0.1.3 之前未单独维护本文件；自 0.1.3 起记录。
 
+## [Unreleased]
+
+### 新增
+
+- 发布计划「分发」组新增「证书下发」：选择中心公开证书类型（中心 CA-G 根 / 中心服务端 CA）
+  并选目标网关创建 `push-certificate` 计划（不带发布版本，指纹由中心派发时填）；gwlinkd 核对
+  指纹后落到宿主侧身份目录。
+- 弱口令字典（`wist-weak-passwords`）接入：
+  - 安装包页新增「弱口令字典」录入标签（单制品、无平台）；
+  - 发布计划「分发」组新增「弱口令字典下发」，可选已托管版本创建
+    `push-weak-password-dictionary` 计划。
+
+### 测试
+
+- 新增 `certificate-push-contract.test.ts` 与 `weak-password-dictionary-push-contract.test.ts`。
+
 ## [0.45.0-alpha] - 2026-12-27
 
 ### 新增

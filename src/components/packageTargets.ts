@@ -43,11 +43,12 @@ const AGENTD_PLATFORMS: PlatformSlot[] = [
 
 /**
  * 中心**托管**的安装包目录（`component` 即后端 `:component` 路径段）：
- * agentd 包 / approve 包 / gateway-stack 包 / galaxy-ops 包 / galaxy-flow 包 / gwlinkd 包。
+ * agentd 包 / approve 包 / gateway-stack 包 / galaxy-ops 包 / galaxy-flow 包 / gwlinkd 包 /
+ * knowledge 内容包 / weak-passwords 弱口令字典。
  *
  * 多平台（`platforms`）的是 agentd（四平台） / approve / galaxy-flow / gwlinkd（三平台）与
- * galaxy-ops（两平台，Linux x86_64 / ARM64）；gateway-stack 是
- * **单制品**（`wist-gateway-stack-<version>.tar.gz`，包名里没有 target-triple）—— 不带 `platforms`。
+ * galaxy-ops（两平台，Linux x86_64 / ARM64）；gateway-stack / knowledge / weak-passwords 是
+ * **单制品**（包名里没有 target-triple）—— 不带 `platforms`。
  *
  * 四类可直接进「发布 ① 升级安装」（gwlinkd 由宿主侧常驻自更新：覆盖后重启并核对版本）；
  * agentd 走「发布 ② Agent 包下发」；approve 由网关的「审批终端安装包」按平台取件。
@@ -120,5 +121,14 @@ export const RELEASE_TARGETS: PackageTarget[] = [
       "知识库内容包（采集目录 / 包 / 模板 / 用途规则 / 发现策略）。单制品、无平台：一次录入一个包；推送时可选是否立即激活。",
     artifactPlaceholder:
       "https://artifacts.example.com/wist-knowledge/0.3.0/wist-knowledge-0.3.0.tar.gz",
+  },
+  {
+    component: "wist-weak-passwords",
+    name: "弱口令字典",
+    tagline: "独立字典库",
+    subtitle:
+      "弱口令字典库（wist-weak-passwords）制品：供中心下发到网关，agentd 弱口令调查启动时拉取。单制品、无平台：一次录入一个包。",
+    artifactPlaceholder:
+      "https://artifacts.example.com/wist-weak-passwords/0.1.0/wist-weak-passwords-0.1.0.tar.gz",
   },
 ];

@@ -658,6 +658,25 @@ export const APPROVER_PACKAGE_PUSH_ACTION = "push-approver-package";
  */
 export const KNOWLEDGE_PACKAGE_PUSH_ACTION = "push-knowledge-package";
 
+/**
+ * 「弱口令字典下发」的计划动作值。
+ *
+ * 与 Rust 侧 `wist_control::ACTION_PUSH_WEAK_PASSWORD_DICTIONARY` / `wist-gwlinkd` **同值**。
+ * 独立字典库（单制品、无平台）：gwlinkd 取 `wist-weak-passwords` 包 → 环回交付网关；
+ * 网关校验后把它切为弱口令调查使用的当前生效字典（不重建网关）。
+ */
+export const WEAK_PASSWORD_DICTIONARY_PUSH_ACTION =
+  "push-weak-password-dictionary";
+
+/**
+ * 「证书下发」的计划动作值。
+ *
+ * 与 Rust 侧 `wist_control::ACTION_PUSH_CERTIFICATE` / `wist-gwlinkd` **同值**。
+ * 把中心当前的**公开证书**（CA 根）按类型下发给网关宿主侧身份目录（gwlinkd 落盘）。
+ * 证书不是发布制品：`target_version` 留空，由中心在派发时按当前证书指纹填。
+ */
+export const CERTIFICATE_PUSH_ACTION = "push-certificate";
+
 export interface GlobalPolicyDispatch {
   dispatchId: string;
   policyVersion: string;
