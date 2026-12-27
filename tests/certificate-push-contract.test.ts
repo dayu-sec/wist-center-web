@@ -53,9 +53,8 @@ assert(
 // --- 2. 证书类型闭集 --------------------------------------------------------
 const kindValues = CERTIFICATE_PUSH_KINDS.map((kind) => kind.value);
 assert(
-  JSON.stringify(kindValues) ===
-    JSON.stringify(["center-ca-g", "center-ca-s"]),
-  `证书类型集合不对：${kindValues.join(",")}`,
+  JSON.stringify(kindValues) === JSON.stringify(["center-ca-g"]),
+  `证书类型集合不对（仅 center-ca-g，CA-S 不走发布计划下发）：${kindValues.join(",")}`,
 );
 assert(
   new Set(kindValues).size === kindValues.length,

@@ -120,7 +120,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "监控",
     items: [
-      { to: "/", label: "网关态势", icon: <IconOverview />, end: true },
+      { to: "/", label: "节点态势", icon: <IconOverview />, end: true },
       { to: "/agents", label: "Agent 总览", icon: <IconAgents />, end: true },
       // 中心签发给客户的探测授权（暴露面调查的灯塔许可）——监控组里只读回看。
       {
@@ -135,7 +135,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "运维",
     items: [
-      { to: "/instance", label: "网关管理", icon: <IconInstance />, end: true },
+      { to: "/instance", label: "节点管理", icon: <IconInstance />, end: true },
       // 任务队列放在运维组：它回答的是「中心现在在忙什么 / 刚才为什么失败」，
       // 与「发什么版本」是两件事。
       { to: "/jobs", label: "任务队列", icon: <IconJobs />, end: true },

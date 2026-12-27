@@ -60,6 +60,8 @@ export interface PackageTarget {
   component: string;
   /** 展示名（如 `WarpGateWay` / `galaxy-ops`）。 */
   name: string;
+  /** 分类（安装包页按 系统 / 服务 / 工具 / 知识库 分组）。 */
+  category: "system" | "service" | "tool" | "knowledge";
   /** 标签页里的短说明。 */
   tagline: string;
   /** 卡片副标题。 */

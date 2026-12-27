@@ -1,7 +1,7 @@
 // WistCenter 全局控制中心 Admin API client.
 //
 // 面向 AdminFacingInterface 的 HTTP 管理接口（Control.AdminFacingInterface）：
-// 网关态势 / 状态视图 / 网关管理 / 版本发布 / 升级计划。
+// 节点态势 / 状态视图 / 节点管理 / 版本发布 / 升级计划。
 // 后端接口尚未实现时，请求失败自动回退到 example 数据（source: "example"），
 // 保证前端独立可渲染；接入真实后端后自动切换为 "real"。
 
@@ -4271,6 +4271,58 @@ export async function fetchLightAuthorizations(
       ? raw.tasks
       : [];
   return items.map(normalizeLightAuthorization);
+}
+
+/** 已注册灯塔节点（`GET /api/v1/admin/lighthouse/nodes`）。 */
+export interface LighthouseNodeView {
+  lighthouseId: string;
+  /** 注册该灯塔的 gateway 身份（关联 gateway_id）。 */
+  nodeGatewayId: string;
+  /** `internet`（共享互联网灯塔 / 探灯）| `internal`（gateway-stack 办公灯塔）。 */
+  kind: string;
+  vantageId: string;
+  tenantId: string | null;
+  endpoint: string;
+  registeredAt: string;
+  updatedAt: string;
+}
+
+function normalizeLighthouseNode(raw: any): LighthouseNodeView {
+  return {
+    lighthouseId: requiredString(
+      pick(raw, "lighthouse_id", "lighthouseId"),
+      "lighthouseNode.lighthouseId",
+    ),
+    nodeGatewayId: requiredString(
+      pick(raw, "node_gateway_id", "nodeGatewayId"),
+      "lighthouseNode.nodeGatewayId",
+    ),
+    kind: requiredString(pick(raw, "kind"), "lighthouseNode.kind"),
+    vantageId: optionalString(pick(raw, "vantage_id", "vantageId")) ?? "",
+    tenantId: nullableString(raw, "tenant_id", "tenantId"),
+    endpoint: requiredString(
+      pick(raw, "endpoint"),
+      "lighthouseNode.endpoint",
+    ),
+    registeredAt:
+      optionalString(pick(raw, "registered_at", "registeredAt")) ?? "",
+    updatedAt: optionalString(pick(raw, "updated_at", "updatedAt")) ?? "",
+  };
+}
+
+/**
+ * 已注册的灯塔节点列表（管理面）。
+ *
+ * **刻意不回落示例**：节点态势据此把节点标为「探灯」，示例数据会把普通节点误标。
+ */
+export async function fetchLighthouseNodes(): Promise<LighthouseNodeView[]> {
+  const raw = await requestJson<any>("/api/v1/admin/lighthouse/nodes");
+  const items = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.nodes)
+      ? raw.nodes
+      : [];
+  return items.map(normalizeLighthouseNode);
 }
 
 /** 中心灯塔实测运行态开关（`GET/PUT /api/v1/admin/light/settings`）。 */

@@ -19,6 +19,59 @@ export interface UpgradeFleetGateway {
   status: string;
 }
 
+/** 目标节点类型：发布候选只保留与所选组件匹配的节点。 */
+export type NodeScope = "gateway" | "lighthouse" | "any";
+
+/**
+ * 「组件 ↔ 节点类型」匹配口径（发布时过滤不匹配的节点）。
+ *
+ * - `wist-gateway-stack` / `galaxy-ops` / `galaxy-flow` / `wist-agentd` /
+ *   `wist-approve` / `wist-knowledge` / `wist-weak-passwords`：只发**网关**节点
+ *   （探灯跑的是 light-stack，不承载 agent / 知识库 / 审批 / 网关运行时）；
+ * - `wist-light-stack`：只发**探灯**节点；
+ * - `wist-gwlinkd`（宿主接入器自更新）与证书下发（`center-ca-g`）：两种节点都适用。
+ */
+export function nodeScopeForComponent(component: string): NodeScope {
+  switch (component.trim()) {
+    case "wist-light-stack":
+      return "lighthouse";
+    case "wist-gateway-stack":
+    case "galaxy-ops":
+    case "galaxy-flow":
+    case "wist-agentd":
+    case "wist-approve":
+    case "wist-knowledge":
+    case "wist-weak-passwords":
+      return "gateway";
+    default:
+      return "any";
+  }
+}
+
+/**
+ * 按节点类型过滤发布候选。
+ *
+ * `lighthouseIds === undefined` 表示灯塔节点列表还没取到 / 取不到：
+ * 类型未知时**不过滤**（宁可不做过滤，也不把所有节点误判成网关）。
+ */
+export function filterFleetByNodeScope<T extends { gatewayId: string }>(
+  gateways: readonly T[],
+  scope: NodeScope,
+  lighthouseIds: ReadonlySet<string> | undefined,
+): { gateways: T[]; mismatchedCount: number } {
+  if (scope === "any" || lighthouseIds === undefined) {
+    return { gateways: [...gateways], mismatchedCount: 0 };
+  }
+  const filtered = gateways.filter((gateway) => {
+    const isLighthouse = lighthouseIds.has(gateway.gatewayId);
+    return scope === "lighthouse" ? isLighthouse : !isLighthouse;
+  });
+  return {
+    gateways: filtered,
+    mismatchedCount: gateways.length - filtered.length,
+  };
+}
+
 export interface GatewayUpgradeTargetSelection {
   /** 自动确定的目标（排除明确离线的，按 gateway_id 排序）。 */
   targetIds: string[];

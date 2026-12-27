@@ -1,4 +1,6 @@
 import {
+  filterFleetByNodeScope,
+  nodeScopeForComponent,
   selectGatewayUpgradeTargets,
   targetsMissingVersion,
   toggleGatewayTarget,
@@ -86,6 +88,56 @@ assert(
     { component: "wist-gateway-stack", targetVersion: "0.2.0" },
   ]).length === 0,
   "都选了版本时不应报缺版本",
+);
+
+// --- 4. 节点类型过滤：发布时不把不匹配的节点放进候选 ----------------------
+assert(
+  nodeScopeForComponent("wist-gateway-stack") === "gateway",
+  "gateway-stack 只能发给网关节点",
+);
+assert(
+  nodeScopeForComponent("wist-light-stack") === "lighthouse",
+  "light-stack 只能发给探灯节点",
+);
+assert(
+  nodeScopeForComponent("wist-gwlinkd") === "any",
+  "wist-gwlinkd（宿主接入器）两种节点都适用",
+);
+const scopedFleet = [
+  { gatewayId: "gw-a", status: "online" },
+  { gatewayId: "light-alpha", status: "online" },
+];
+const lighthouseIds = new Set(["light-alpha"]);
+const gatewayOnly = filterFleetByNodeScope(scopedFleet, "gateway", lighthouseIds);
+assert(
+  JSON.stringify(gatewayOnly.gateways.map((item) => item.gatewayId)) ===
+    JSON.stringify(["gw-a"]),
+  `网关组件应排除探灯：${JSON.stringify(gatewayOnly.gateways)}`,
+);
+assert(gatewayOnly.mismatchedCount === 1, `应计数被过滤的探灯：${gatewayOnly.mismatchedCount}`);
+const lighthouseOnly = filterFleetByNodeScope(
+  scopedFleet,
+  "lighthouse",
+  lighthouseIds,
+);
+assert(
+  JSON.stringify(lighthouseOnly.gateways.map((item) => item.gatewayId)) ===
+    JSON.stringify(["light-alpha"]),
+  `灯塔组件应只留探灯：${JSON.stringify(lighthouseOnly.gateways)}`,
+);
+assert(
+  lighthouseOnly.mismatchedCount === 1,
+  `应计数被过滤的网关：${lighthouseOnly.mismatchedCount}`,
+);
+const unknownType = filterFleetByNodeScope(scopedFleet, "gateway", undefined);
+assert(
+  unknownType.gateways.length === 2 && unknownType.mismatchedCount === 0,
+  "灯塔列表未取到时不得误过滤",
+);
+const anyScope = filterFleetByNodeScope(scopedFleet, "any", lighthouseIds);
+assert(
+  anyScope.gateways.length === 2 && anyScope.mismatchedCount === 0,
+  "any scope 不应过滤节点",
 );
 
 console.log("gateway target selection: OK");

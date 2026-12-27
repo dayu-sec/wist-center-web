@@ -1,9 +1,15 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ApiError, type GatewayInstance, type GatewayStatusView } from "../api";
+import {
+  ApiError,
+  type GatewayInstance,
+  type GatewayStatusView,
+  type LighthouseNodeView,
+} from "../api";
 import {
   useGatewayInstances,
   useGatewayStatusView,
+  useLighthouseNodes,
   useSetGatewayArchived,
   useSetGatewayQuarantined,
 } from "../hooks";
@@ -19,6 +25,8 @@ import {
 import { ExampleDataTag } from "./GatewayStatusOverviewMetrics";
 import { GatewayReachabilityBadge } from "./GatewayReachabilityBadge";
 import { reachabilityOf } from "./gatewayReachability";
+import { NodeRoleTabs, type NodeRoleFilter } from "./NodeRoleTabs";
+import { isLighthouseNode, lighthouseMapByGateway, nodeTypeLabel } from "./nodeRole";
 import styles from "./GatewayInstanceList.module.css";
 
 /**
@@ -34,6 +42,8 @@ import styles from "./GatewayInstanceList.module.css";
 interface InstanceRow {
   instance: GatewayInstance;
   runtime: GatewayStatusView | null | undefined;
+  /** 灯塔节点记录（按 gateway_id 关联）；`undefined` = 灯塔列表未取到。 */
+  lighthouse?: LighthouseNodeView | null;
 }
 
 /** 实时状态徽标：在线 / 离线 / 无上报。 */
@@ -41,9 +51,9 @@ interface InstanceRow {
 function archiveErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 409)
-      return "这台网关还在线（HTTP 409）：要把它收起来，先在网关上停掉（停掉后上报会转为离线），再归档。";
+      return "这台节点还在线（HTTP 409）：要把它收起来，先在节点上停掉（停掉后上报会转为离线），再归档。";
     if (error.status === 404)
-      return "这台网关已不在中心（HTTP 404）：刷新页面看看。";
+      return "这台节点已不在中心（HTTP 404）：刷新页面看看。";
     return `归档失败（HTTP ${error.status}），请检查中心日志。`;
   }
   return "归档失败：响应不符合当前契约，请检查中心与前端版本。";
@@ -97,7 +107,9 @@ function InstanceGroup({
       ) : (
         <div className={styles.list}>
           {rows.map((row) => {
-            const { instance, runtime } = row;
+            const { instance, runtime, lighthouse } = row;
+            const typeLabel =
+              lighthouse === undefined ? "WarpGateWay" : nodeTypeLabel(lighthouse);
             const running = instance.lifecycleState === "Linked";
             const archived = Boolean(instance.archivedAt);
             // 可达性三值：优先服务端 `reachability`（能区分「从未上报」与「掉线」）。
@@ -133,6 +145,15 @@ function InstanceGroup({
                   className={styles.itemLink}
                 >
                   <div className={styles.itemMain}>
+                    <div
+                      className={`${styles.gatewayType} ${
+                        isLighthouseNode(lighthouse)
+                          ? styles.gatewayTypeLighthouse
+                          : ""
+                      }`}
+                    >
+                      {typeLabel}
+                    </div>
                     <div className={styles.gatewayId}>{instance.gatewayId}</div>
                     <div className={styles.instanceId}>
                       {instance.instanceId || "未上报实例"}
@@ -152,7 +173,7 @@ function InstanceGroup({
                     {lostContact ? (
                       <div className={styles.lastSeen}>
                         {reachability === "never_reported" || !lastSeenAt
-                          ? "网关尚未上报过状态"
+                          ? "节点尚未上报过状态"
                           : `最后上报 ${formatRelativeTime(lastSeenAt)}`}
                       </div>
                     ) : null}
@@ -202,7 +223,7 @@ function InstanceGroup({
                       title={
                         archived
                           ? "取消归档：让它回到默认视图"
-                          : "归档这台离线的网关：默认视图不再显示它（状态与历史保留，可随时恢复）"
+                          : "归档这台离线的节点：默认视图不再显示它（状态与历史保留，可随时恢复）"
                       }
                     >
                       {archived ? "取消归档" : "归档"}
@@ -248,7 +269,7 @@ function InstanceGroup({
                       onClick={() =>
                         setConfirmingQuarantine(instance.gatewayId)
                       }
-                      title="隔离这台网关：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）"
+                      title="隔离这台节点：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）"
                     >
                       隔离
                     </button>
@@ -267,8 +288,14 @@ function InstanceGroup({
 export function GatewayInstanceList() {
   // 归档默认隐藏（中心侧过滤）；勾上这个开关才把它们取回来 —— 要恢复时从这里进去。
   const [showArchived, setShowArchived] = useState(false);
+  const [roleFilter, setRoleFilter] = useState<NodeRoleFilter>("all");
   const { data, error, isLoading } = useGatewayInstances(showArchived);
   const { data: statusView } = useGatewayStatusView(showArchived);
+  const { data: lighthouseNodes } = useLighthouseNodes();
+  const lighthouses = useMemo(
+    () => lighthouseMapByGateway(lighthouseNodes),
+    [lighthouseNodes],
+  );
   const archive = useSetGatewayArchived();
   const quarantine = useSetGatewayQuarantined();
   const instances = data?.data ?? [];
@@ -288,12 +315,34 @@ export function GatewayInstanceList() {
   const toRow = (instance: GatewayInstance): InstanceRow => ({
     instance,
     runtime: runtimeOf(instance),
+    lighthouse: lighthouses
+      ? (lighthouses.get(instance.gatewayId) ?? null)
+      : undefined,
   });
+  const isLighthouseInstance = (instance: GatewayInstance) =>
+    isLighthouseNode(
+      lighthouses ? (lighthouses.get(instance.gatewayId) ?? null) : undefined,
+    );
+  const lighthouseCount = instances.filter(isLighthouseInstance).length;
+  const roleCounts = {
+    all: instances.length,
+    gateway: instances.length - lighthouseCount,
+    lighthouse: lighthouseCount,
+  };
+  const matchesRole = (instance: GatewayInstance) =>
+    roleFilter === "all" ||
+    (roleFilter === "lighthouse") === isLighthouseInstance(instance);
   const onboardingRows = instances
-    .filter((instance) => instance.lifecycleState !== "Linked")
+    .filter(
+      (instance) =>
+        instance.lifecycleState !== "Linked" && matchesRole(instance),
+    )
     .map(toRow);
   const runningRows = instances
-    .filter((instance) => instance.lifecycleState === "Linked")
+    .filter(
+      (instance) =>
+        instance.lifecycleState === "Linked" && matchesRole(instance),
+    )
     .map(toRow);
   const archivedCount = instances.filter((instance) =>
     Boolean(instance.archivedAt),
@@ -315,8 +364,13 @@ export function GatewayInstanceList() {
   return (
     <section className={styles.section}>
       <div className={styles.header}>
-        <div>
+        <div className={styles.headerLead}>
           <h2 className={styles.title}>实例总览</h2>
+          <NodeRoleTabs
+            value={roleFilter}
+            onChange={setRoleFilter}
+            counts={roleCounts}
+          />
         </div>
         <div className={styles.summary} role="group" aria-label="实例数量统计">
           <span className={styles.summaryItem}>
@@ -384,7 +438,11 @@ export function GatewayInstanceList() {
             id="gateway-onboarding-title"
             title="待接入实例"
             rows={onboardingRows}
-            emptyText="当前没有待接入实例。"
+            emptyText={
+              roleFilter === "all"
+                ? "当前没有待接入实例。"
+                : "当前没有符合条件的待接入实例。"
+            }
             archivePending={archive.isPending}
             quarantinePending={quarantine.isPending}
             onQuarantine={({ instance }) =>
@@ -398,7 +456,11 @@ export function GatewayInstanceList() {
             id="gateway-running-title"
             title="已接入实例"
             rows={runningRows}
-            emptyText="当前没有已接入实例。"
+            emptyText={
+              roleFilter === "all"
+                ? "当前没有已接入实例。"
+                : "当前没有符合条件的已接入实例。"
+            }
             archivePending={archive.isPending}
             quarantinePending={quarantine.isPending}
             onQuarantine={({ instance }) =>

@@ -20,6 +20,7 @@ import {
 import { GatewayTargetBlock } from "./GatewayTargetBlock";
 import { useDispatchableFleet } from "./useDispatchableFleet";
 import { useGatewayTargets } from "./useGatewayTargets";
+import { useNodeScopedFleet } from "./useNodeScopedFleet";
 import { targetsMissingVersion } from "./gatewayUpgradeTargets";
 import { VersionTabs } from "./VersionTabs";
 import styles from "./PlanForm.module.css";
@@ -44,8 +45,10 @@ export function UpgradePlanCreatePanel({ component }: { component: string }) {
   const mutation = useCreateUpgradePlan();
   const { data: statusData } = useGatewayStatusView();
   const gateways = statusData?.data ?? [];
+  // 节点类型与组件不匹配的（如网关升级里的探灯）不进候选。
+  const nodeScoped = useNodeScopedFleet(gateways, component);
   // 隔离的网关不进候选（隔离信息只在实例视图里）：中心会在建计划时 409。
-  const fleetSources = useDispatchableFleet(gateways);
+  const fleetSources = useDispatchableFleet(nodeScoped.gateways);
   const dispatchableGateways = fleetSources.gateways;
   const releases = useReleasesForComponents([component]);
   const versions = releases.versions[component] ?? [];
@@ -136,6 +139,8 @@ export function UpgradePlanCreatePanel({ component }: { component: string }) {
           fleetSize={fleet.fleetSize}
           offlineCount={fleet.offlineCount}
           quarantinedCount={fleetSources.quarantinedCount}
+          mismatchedCount={nodeScoped.mismatchedCount}
+          scope={nodeScoped.scope}
           exampleFleet={exampleFleet}
           exampleVersions={exampleVersions}
           onToggle={fleet.toggle}
@@ -296,7 +301,7 @@ export function UpgradePlanCreatePanel({ component }: { component: string }) {
               `${plan.phases.reduce(
                 (sum, phase) => sum + phase.targetIds.length,
                 0,
-              )} 个网关`,
+              )} 个节点`,
             ],
             ["灰度阶段", `${plan.phases.length} 批`],
             ["状态", plan.status],

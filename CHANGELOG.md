@@ -5,6 +5,27 @@
 
 > 说明：0.1.3 之前未单独维护本文件；自 0.1.3 起记录。
 
+## [0.47.0-alpha] - 2026-12-27
+
+### 变更
+
+- 侧边导航与页面统一改称「节点」：网关态势 → 节点态势、网关管理 → 节点管理
+  （面包屑、页面标题、概览/列表/详情文案同步调整）。
+- 节点态势 / 节点管理区分「网关」与「探灯」：按 `GET /api/v1/admin/lighthouse/nodes`
+  的 `node_gateway_id` 关联节点（`kind=internet` ⇒ 探灯；`kind=internal` ⇒ 网关 · 办公灯塔）；
+  两页均增加「全部 / 网关 / 探灯」tab 筛选（带计数）。
+- 发布计划（升级安装 / 包下发）按组件过滤不匹配节点：网关组件（`wist-gateway-stack` /
+  `galaxy-ops` / `galaxy-flow` / `wist-agentd` / `wist-approve` / `wist-knowledge` /
+  `wist-weak-passwords`）排除探灯节点，`wist-light-stack` 只发探灯；`wist-gwlinkd` 与
+  证书下发两种节点都适用。候选标题改为「节点目标」，页面会说明被过滤的台数。
+- 发布页「升级」组新增 `wist-light-stack`（WarpLightStack 灯塔运行时）：可选该组件发布版本
+  并只对探灯节点发升级计划。
+- 安装包录入页组件按「系统 / 服务 / 工具 / 知识库」分组：系统（WarpGateWay / WarpLightStack）、
+  服务（WistAgentd / wist-gwlinkd）、工具（审批终端 / galaxy-ops / galaxy-flow）、
+  知识库（知识库 / 弱口令字典）；新增 WarpLightStack（wist-light-stack）托管目标。
+- 发布计划「证书下发」只保留「中心 CA-G 根」（`center-ca-g`）：移除「中心服务端 CA」选项
+  （CA-S 信任锚随接入建立，不走发布计划下发）。
+
 ## [0.46.0-alpha] - 2026-12-27
 
 ### 新增

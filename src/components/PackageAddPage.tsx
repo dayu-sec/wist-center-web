@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { PageShell } from "./ui";
 import { PackagePanel } from "./PackagePanel";
-import { RELEASE_TARGETS } from "./packageTargets";
+import { PACKAGE_CATEGORIES, RELEASE_TARGETS } from "./packageTargets";
 import styles from "./ReleaseWorkspace.module.css";
 
 /**
@@ -27,26 +27,43 @@ export function PackageAddPage() {
             </p>
           </div>
         </header>
-        <div className={styles.tabs} role="tablist" aria-label="安装包组件">
-          {RELEASE_TARGETS.map((target) => (
-            <button
-              key={target.component}
-              type="button"
-              role="tab"
-              id={`package-tab-${target.component}`}
-              aria-selected={target.component === activeTarget.component}
-              aria-controls="package-panel"
-              className={
-                target.component === activeTarget.component
-                  ? `${styles.tab} ${styles.tabActive}`
-                  : styles.tab
-              }
-              onClick={() => setActiveComponent(target.component)}
-            >
-              <strong>{target.name}</strong>
-              <span>{target.tagline}</span>
-            </button>
-          ))}
+        <div className={styles.tabGroups}>
+          {PACKAGE_CATEGORIES.map((category) => {
+            const targets = RELEASE_TARGETS.filter(
+              (target) => target.category === category.value,
+            );
+            if (targets.length === 0) return null;
+            return (
+              <div className={styles.tabGroup} key={category.value}>
+                <span className={styles.groupLabel}>{category.label}</span>
+                <div
+                  className={styles.tabs}
+                  role="tablist"
+                  aria-label={`${category.label}安装包`}
+                >
+                  {targets.map((target) => (
+                    <button
+                      key={target.component}
+                      type="button"
+                      role="tab"
+                      id={`package-tab-${target.component}`}
+                      aria-selected={target.component === activeTarget.component}
+                      aria-controls="package-panel"
+                      className={
+                        target.component === activeTarget.component
+                          ? `${styles.tab} ${styles.tabActive}`
+                          : styles.tab
+                      }
+                      onClick={() => setActiveComponent(target.component)}
+                    >
+                      <strong>{target.name}</strong>
+                      <span>{target.tagline}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
         </div>
         <div
           id="package-panel"

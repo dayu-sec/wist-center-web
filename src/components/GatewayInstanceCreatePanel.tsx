@@ -37,7 +37,7 @@ export function GatewayInstanceCreatePanel() {
     <section className={styles.panel}>
       <header className={styles.header}>
         <div className={styles.headerText}>
-          <h2 className={styles.title}>新增网关实例</h2>
+          <h2 className={styles.title}>新增节点实例</h2>
         </div>
         <button
           type="button"
@@ -54,11 +54,11 @@ export function GatewayInstanceCreatePanel() {
         <div id="gateway-instance-create-content" className={styles.body}>
           <form className={styles.form} onSubmit={handleSubmit}>
             <div className={styles.formFields}>
-              <FormField label="网关名称" hint="例如：gw-prod-east">
+              <FormField label="节点名称" hint="例如：gw-prod-east">
                 <TextInput
                   name="gatewayName"
                   required
-                  placeholder="请输入网关名称"
+                  placeholder="请输入节点名称"
                 />
               </FormField>
               <FormField label="申请者（requested_by）">
@@ -67,7 +67,7 @@ export function GatewayInstanceCreatePanel() {
             </div>
             <div className={styles.formAction}>
               <span className={styles.actionHint}>
-                创建后实例进入“待接入”状态；接入凭据由「连接 Gateway」页生成。
+                创建后实例进入“待接入”状态；接入凭据由「连接节点」页生成。
               </span>
               <PrimaryButton type="submit" disabled={mutation.isPending}>
                 {mutation.isPending ? "创建中…" : "创建实例"}
@@ -83,7 +83,7 @@ export function GatewayInstanceCreatePanel() {
               <ReceiptCard
                 title="创建回执"
                 fields={[
-                  ["网关 ID", instance.gatewayId],
+                  ["节点 ID", instance.gatewayId],
                   ["实例 ID", instance.instanceId],
                   ["生命周期", lifecycleLabel(instance.lifecycleState)],
                   ["创建时间", formatDateTime(instance.createdAt)],
@@ -94,7 +94,7 @@ export function GatewayInstanceCreatePanel() {
                 <strong>不在创建回执里</strong>
                 {`：请到`}
                 <Link to={`/instance/${instance.gatewayId}`}>
-                  「连接 Gateway」
+                  「连接节点」
                 </Link>
                 {`生成一次性接入券（短命、刷新即丢），再交给宿主侧 wist-gwlinkd 接入。`}
               </p>

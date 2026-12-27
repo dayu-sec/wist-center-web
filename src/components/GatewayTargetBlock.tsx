@@ -1,4 +1,5 @@
 import type { GatewayStatusView } from "../api";
+import type { NodeScope } from "./gatewayUpgradeTargets";
 import styles from "./PlanForm.module.css";
 
 /**
@@ -17,6 +18,8 @@ export function GatewayTargetBlock({
   fleetSize,
   offlineCount,
   quarantinedCount = 0,
+  mismatchedCount = 0,
+  scope = "any",
   exampleFleet,
   exampleVersions,
   onToggle,
@@ -30,6 +33,10 @@ export function GatewayTargetBlock({
   offlineCount: number;
   /** 已隔离、因此**没进候选**的台数（它们不在 `gateways` 里）。 */
   quarantinedCount?: number;
+  /** 节点类型与所选组件不匹配、因此没进候选的台数。 */
+  mismatchedCount?: number;
+  /** 所选组件要求的目标节点类型（决定过滤说明文案）。 */
+  scope?: NodeScope;
   /** 机队来自内置示例数据（接口不可达 / 未鉴权）。 */
   exampleFleet: boolean;
   /** 版本列表来自内置示例数据。 */
@@ -50,7 +57,7 @@ export function GatewayTargetBlock({
     <div className={styles.block}>
       <div className={styles.blockHeader}>
         <span className={styles.blockTitle}>
-          Gateway 目标（已选 {targetIds.length} / {fleetSize} 台）
+          节点目标（已选 {targetIds.length} / {fleetSize} 台）
         </span>
         <span className={styles.targetActions}>
           <button
@@ -75,8 +82,17 @@ export function GatewayTargetBlock({
       {quarantinedCount > 0 ? (
         <div className={styles.formNote}>
           已隔离的 {quarantinedCount}{" "}
-          台不在此候选内：中心不会向隔离中的网关下发任何计划 /
-          命令。要发布到它，先到「网关管理」解除隔离。
+          台不在此候选内：中心不会向隔离中的节点下发任何计划 /
+          命令。要发布到它，先到「节点管理」解除隔离。
+        </div>
+      ) : null}
+
+      {mismatchedCount > 0 ? (
+        <div className={styles.formNote}>
+          已过滤 {mismatchedCount} 台不匹配的节点：
+          {scope === "lighthouse"
+            ? "该组件只发布到探灯节点（网关节点不参与）。"
+            : "该组件只发布到网关节点（探灯不参与）。"}
         </div>
       ) : null}
 
@@ -96,7 +112,7 @@ export function GatewayTargetBlock({
         <div className={styles.empty}>
           {exampleData
             ? "（示例机队里也没有可用网关。）"
-            : "暂无已接入的网关：实例页里先完成接入，网关首次上报后才会出现在这里。"}
+            : "暂无已接入的节点：实例页里先完成接入，节点首次上报后才会出现在这里。"}
         </div>
       ) : (
         <div className={styles.gatewayGrid}>

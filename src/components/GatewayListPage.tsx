@@ -5,6 +5,7 @@ import {
   useGatewayList,
   useGatewayStatusView,
   useGatewayUptimes,
+  useLighthouseNodes,
 } from "../hooks";
 import { isRateLimitedError } from "../api";
 import { ErrorBanner, PageShell } from "./ui";
@@ -13,6 +14,7 @@ import {
   ExampleDataTag,
   GatewayStatusOverviewMetrics,
 } from "./GatewayStatusOverviewMetrics";
+import { lighthouseMapByGateway } from "./nodeRole";
 
 export function GatewayListPage() {
   const {
@@ -25,6 +27,12 @@ export function GatewayListPage() {
   // 隔离在实例视图里（状态视图是外部 crate 类型，不带这个字段）——这里 join 一份，
   // 让态势页能直接标出「这台现在不会被下发」。includeArchived=true：隔离与归档正交。
   const { data: instancesData } = useGatewayInstances(true);
+  // 灯塔节点记录（按 gateway_id 关联）：区分「网关」与「探灯」（kind=internet）。
+  const { data: lighthouseNodes } = useLighthouseNodes();
+  const lighthouses = useMemo(
+    () => lighthouseMapByGateway(lighthouseNodes),
+    [lighthouseNodes],
+  );
   const quarantinedIds = useMemo(
     () =>
       new Set(
@@ -53,7 +61,7 @@ export function GatewayListPage() {
   }, [uptimes]);
 
   return (
-    <PageShell title="网关态势">
+    <PageShell title="节点态势">
       {isError ? (
         isRateLimitedError(error) ? (
           <ErrorBanner>访问过于频繁，请稍候重试。</ErrorBanner>
@@ -75,6 +83,7 @@ export function GatewayListPage() {
         historyLoading={isHistoriesLoading}
         loading={isLoading}
         quarantinedIds={quarantinedIds}
+        lighthouses={lighthouses}
       />
     </PageShell>
   );

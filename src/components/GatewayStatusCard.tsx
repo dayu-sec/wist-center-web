@@ -1,5 +1,9 @@
 import { Link } from "react-router-dom";
-import type { GatewayHistory, GatewayStatusView } from "../api";
+import type {
+  GatewayHistory,
+  GatewayStatusView,
+  LighthouseNodeView,
+} from "../api";
 import { formatBytes, formatPercent, Badge } from "./ui";
 import { GatewayHealthBadge } from "./GatewayHealthBadge";
 import { GatewayHistoryChart } from "./GatewayHistoryChart";
@@ -7,6 +11,7 @@ import { GatewayInstanceText } from "./GatewayInstanceText";
 import { GatewayLastSeenAtText } from "./GatewayLastSeenAtText";
 import { GatewayOnlineStatusBadge } from "./GatewayOnlineStatusBadge";
 import { GatewayVersionText } from "./GatewayVersionText";
+import { isLighthouseNode, nodeTypeLabel } from "./nodeRole";
 import styles from "./GatewayStatusCard.module.css";
 
 /** 展示单个网关的关键状态，并提供进入网关详情页的完整点击区域。 */
@@ -17,6 +22,7 @@ export function GatewayStatusCard({
   historySource,
   historyLoading,
   quarantined = false,
+  lighthouse,
 }: {
   gateway: GatewayStatusView;
   uptime?: number | null;
@@ -25,6 +31,11 @@ export function GatewayStatusCard({
   historyLoading?: boolean;
   /** 已隔离（实例视图 join 而来）：仍在视野里，但中心不会向它下发。 */
   quarantined?: boolean;
+  /**
+   * 已注册灯塔节点记录（按 gateway_id 关联）。
+   * `undefined` = 灯塔列表未取到 / 加载中 → 保留旧的产品类型标签。
+   */
+  lighthouse?: LighthouseNodeView | null;
 }) {
   const isOffline = gateway.status === "offline";
   const stale =
@@ -34,6 +45,8 @@ export function GatewayStatusCard({
       ? "—"
       : `${(uptime * 100).toFixed(1)}%`;
   const uptimeLow = uptime !== null && uptime !== undefined && uptime < 0.9;
+  const typeLabel =
+    lighthouse === undefined ? "WarpGateWay" : nodeTypeLabel(lighthouse);
 
   return (
     <article
@@ -44,11 +57,19 @@ export function GatewayStatusCard({
       <Link
         to={`/gateways/${encodeURIComponent(gateway.gatewayId)}`}
         className={styles.cardLink}
-        aria-label={`查看网关 ${gateway.gatewayId} 详情`}
+        aria-label={`查看节点 ${gateway.gatewayId} 详情`}
       >
         <div className={styles.top}>
           <div className={styles.heading}>
-            <div className={styles.gatewayType}>WarpGateWay</div>
+            <div
+              className={`${styles.gatewayType} ${
+                isLighthouseNode(lighthouse)
+                  ? styles.gatewayTypeLighthouse
+                  : ""
+              }`}
+            >
+              {typeLabel}
+            </div>
             <div className={styles.gatewayId}>
               {gateway.gatewayId}
               <span className={styles.openHint} aria-hidden="true">

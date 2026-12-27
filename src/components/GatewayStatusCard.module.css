@@ -63,6 +63,11 @@
   letter-spacing: 0.06em;
 }
 
+/* 探灯（共享互联网灯塔）：用强调色与普通网关区分。 */
+.gatewayTypeLighthouse {
+  color: var(--accent-strong);
+}
+
 .gatewayId {
   display: flex;
   align-items: center;

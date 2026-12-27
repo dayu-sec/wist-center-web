@@ -107,10 +107,10 @@ export function GatewayDetailPage() {
   const base = `/gateways/${encodeURIComponent(gatewayId)}`;
 
   return (
-    <PageShell title={gateway ? `网关 ${gateway.gatewayId}` : "网关详情"}>
+    <PageShell title={gateway ? `节点 ${gateway.gatewayId}` : "节点详情"}>
       {/* 分区（tab）而不是一页叠到底：绑定、体检/重启、升级都是"动作"，
           与"看状态"混在一页里时，动手前得先滑过整张性能卡（现场反馈「运行时控制需要独立 tab」）。 */}
-      <nav className={styles.tabs} aria-label="网关详情分区">
+      <nav className={styles.tabs} aria-label="节点详情分区">
         {gatewayTabs(base).map((item) => (
           <Link
             key={item.key}
@@ -177,7 +177,7 @@ export function GatewayDetailPage() {
                   title={
                     quarantined
                       ? "解除隔离：之后它又能被选成下发目标"
-                      : "隔离这台网关：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）"
+                      : "隔离这台节点：中心不再向它下发发布计划 / 命令（状态上报与页面查看照常）"
                   }
                 >
                   {quarantined
@@ -364,7 +364,7 @@ export function GatewayDetailPage() {
             </div>
           ) : null}
           {agents.length === 0 ? (
-            <div className={styles.empty}>该网关尚未上报 Agent 状态。</div>
+            <div className={styles.empty}>该节点尚未上报 Agent 状态。</div>
           ) : (
             <div className={styles.agentGrid}>
               {agents.map((agent) => (
@@ -470,7 +470,7 @@ export function GatewayDetailPage() {
           <span className={styles.installedIcon} aria-hidden="true">
             ✓
           </span>
-          这台网关已完成接入并在上报（上面的状态就是它自己报的）。脚本安装命令与一次性接入券只在
+          这台节点已完成接入并在上报（上面的状态就是它自己报的）。脚本安装命令与一次性接入券只在
           <strong>重新安装</strong>时才用得到：
           <Link
             className={styles.installedLink}

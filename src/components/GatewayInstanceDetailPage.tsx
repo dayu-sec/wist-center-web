@@ -66,11 +66,11 @@ export function GatewayInstanceDetailPage() {
 
   return (
     <PageShell
-      title={instance ? `连接 Gateway · ${instance.gatewayId}` : "连接 Gateway"}
-      summary="生成网关安装材料：脚本安装命令（curl … | bash，装 gops/gx 并拉起 gateway-stack）与接入链接（中心地址 + 接入券 + CA），前者部署本机软件、后者粘到网关「链接上级」页完成接入。"
+      title={instance ? `连接节点 · ${instance.gatewayId}` : "连接节点"}
+      summary="生成节点安装材料：脚本安装命令（curl … | bash，装 gops/gx 并拉起 gateway-stack）与接入链接（中心地址 + 接入券 + CA），前者部署本机软件、后者粘到节点「链接上级」页完成接入。"
     >
       <Link to="/instance" className={styles.backLink}>
-        ← 返回网关管理
+        ← 返回节点管理
       </Link>
 
       <ExampleDataTag source={instancesData?.source} />
@@ -85,9 +85,9 @@ export function GatewayInstanceDetailPage() {
 
       {!isLoading && !instancesError && !instance ? (
         <section className={styles.notFound}>
-          <h2>未找到该网关实例</h2>
+          <h2>未找到该节点实例</h2>
           <p>
-            该实例尚未创建（或已删除、或当前管理凭证无权查看）。要接入网关，先创建它：
+            该实例尚未创建（或已删除、或当前管理凭证无权查看）。要接入节点，先创建它：
           </p>
           {gatewayId ? (
             <button
@@ -96,7 +96,7 @@ export function GatewayInstanceDetailPage() {
               onClick={handleCreateInstance}
               disabled={create.isPending || instanceIsExample}
             >
-              {create.isPending ? "创建中…" : `创建网关实例「${gatewayId}」`}
+              {create.isPending ? "创建中…" : `创建节点实例「${gatewayId}」`}
             </button>
           ) : null}
           {create.error ? (
@@ -132,13 +132,13 @@ export function GatewayInstanceDetailPage() {
             <div className={styles.feedback}>
               <ErrorBanner>
                 <div>
-                  业务身份漂移：网关自报的 tenant_id 与中心绑定
+                  业务身份漂移：节点自报的 tenant_id 与中心绑定
                   {instance.customerId ? `（${instance.customerId}）` : ""}
-                  不一致。请检查网关的 data-plane .env
+                  不一致。请检查节点的 data-plane .env
                   是否被手工改过；重新绑定即可重新下发。
                 </div>
                 {instance.reportedTenantId ? (
-                  <div>网关自报：{instance.reportedTenantId}</div>
+                  <div>节点自报：{instance.reportedTenantId}</div>
                 ) : null}
                 {instance.bindingLastError ? (
                   <div>中心记录：{instance.bindingLastError}</div>

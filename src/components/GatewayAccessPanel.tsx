@@ -244,7 +244,7 @@ export function GatewayAccessPanel({
                   粘到网关的「链接上级」页
                 </span>
                 <p className={styles.tokenHint}>
-                  在网关管理界面打开「链接上级」，把这一条接入链接粘进输入框并提交。
+                  在网关控制台打开「链接上级」，把这一条接入链接粘进输入框并提交。
                 </p>
               </div>
             </div>

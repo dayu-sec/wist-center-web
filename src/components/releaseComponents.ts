@@ -10,6 +10,7 @@
  */
 export const UPGRADE_COMPONENTS = [
   "wist-gateway-stack",
+  "wist-light-stack",
   "galaxy-ops",
   "galaxy-flow",
   "wist-gwlinkd",
@@ -33,19 +34,16 @@ export const WEAK_PASSWORD_PACKAGE_COMPONENTS = [
  * 「证书下发」可选的证书类型（与 Rust 侧 `wist_control::CERTIFICATE_KIND_*` 同值）。
  *
  * 只列中心**公开证书**（不含私钥、不含按节点签发的 intermediate）：
- * - `center-ca-g`：中心 CA-G 根（`gateway-client-ca.pem`，共享灯塔验 agent 证书链的信任锚）；
- * - `center-ca-s`：中心服务端 CA（`control-center.pem`，中心 TLS 信任锚）。
+ * - `center-ca-g`：中心 CA-G 根（`gateway-client-ca.pem`，共享灯塔验 agent 证书链的信任锚）。
+ *
+ * 中心服务端 CA（CA-S / `control-center.pem`）**不在可选集**：它是接入时建立的现场信任锚，
+ * 改它靠重新接入，不走发布计划下发（避免信任自举环）。
  */
 export const CERTIFICATE_PUSH_KINDS = [
   {
     value: "center-ca-g",
     name: "中心 CA-G 根",
     note: "gateway-client-ca.pem · 共享灯塔验 agent 证书链的信任锚",
-  },
-  {
-    value: "center-ca-s",
-    name: "中心服务端 CA",
-    note: "control-center.pem · 中心 TLS 信任锚（自签中心）",
   },
 ] as const;
 

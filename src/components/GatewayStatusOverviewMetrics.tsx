@@ -18,7 +18,7 @@ export function GatewayStatusOverviewMetrics({
     <div className={styles.section}>
       <div className={styles.header}>
         <div>
-          <div className={styles.headerTitle}>全局网关概览</div>
+          <div className={styles.headerTitle}>全局节点概览</div>
         </div>
         {list ? (
           <span className={styles.headerMeta}>
@@ -28,7 +28,7 @@ export function GatewayStatusOverviewMetrics({
       </div>
       <div className={styles.grid}>
         <MetricCard
-          label="网关总数"
+          label="节点总数"
           value={list?.gatewayCount ?? "—"}
           tone="accent"
         />

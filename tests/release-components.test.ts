@@ -8,7 +8,7 @@ import {
   manualUpgradeComponentLabel,
   normalizeReleaseVersion,
 } from "../src/components/releaseComponents";
-import { RELEASE_TARGETS } from "../src/components/packageTargets";
+import { RELEASE_TARGETS, PACKAGE_CATEGORIES } from "../src/components/packageTargets";
 
 // 契约测试：发布页「发什么 / 谁决定升级」的组件清单。
 //
@@ -58,9 +58,38 @@ assert(
 
 // ① 的每个组件都必须在包管理里可托管 —— 否则发布页的版本下拉永远是空的。
 const managed = new Set(RELEASE_TARGETS.map((target) => target.component));
+// 包管理组件不得重复：RELEASE_TARGETS 的唯一性
 assert(
   managed.size === RELEASE_TARGETS.length,
   `包管理组件不得重复：${RELEASE_TARGETS.map((target) => target.component).join(",")}`,
+);
+
+// 安装包录入页按四类分组：系统 / 服务 / 工具 / 知识库；每个组件都要归到其中一类。
+const categoryValues = PACKAGE_CATEGORIES.map((item) => item.value);
+assert(
+  JSON.stringify(categoryValues) ===
+    JSON.stringify(["system", "service", "tool", "knowledge"]),
+  `安装包分类顺序应为 系统/服务/工具/知识库：${categoryValues.join(",")}`,
+);
+for (const target of RELEASE_TARGETS) {
+  assert(
+    categoryValues.includes(target.category),
+    `组件 ${target.component} 的分类非法：${target.category}`,
+  );
+}
+for (const category of categoryValues) {
+  assert(
+    RELEASE_TARGETS.some((target) => target.category === category),
+    `分类 ${category} 下没有组件`,
+  );
+}
+const systemComponents = RELEASE_TARGETS.filter(
+  (target) => target.category === "system",
+).map((target) => target.component);
+assert(
+  systemComponents.includes("wist-gateway-stack") &&
+    systemComponents.includes("wist-light-stack"),
+  `系统分类应包含 gateway-stack 与 light-stack：${systemComponents.join(",")}`,
 );
 for (const component of UPGRADE_COMPONENTS) {
   assert(managed.has(component), `包管理缺少 ① 组件 ${component} 的托管目标`);
@@ -221,6 +250,24 @@ assert(stack !== undefined, "包管理缺少 wist-gateway-stack 目标");
 assert(
   stack?.platforms === undefined,
   "wist-gateway-stack 是单制品，不应带 platforms",
+);
+
+// light-stack（探灯运行时）同口径：单制品、无平台，展示名 WarpLightStack。
+const lightStack = RELEASE_TARGETS.find(
+  (target) => target.component === "wist-light-stack",
+);
+assert(lightStack !== undefined, "包管理缺少 wist-light-stack 目标");
+assert(
+  lightStack?.name === "WarpLightStack",
+  `light-stack 目标名称不对：${lightStack?.name}`,
+);
+assert(
+  lightStack?.platforms === undefined,
+  "wist-light-stack 是单制品，不应带 platforms",
+);
+assert(
+  upgrade.includes("wist-light-stack"),
+  "① 升级安装必须包含 wist-light-stack（探灯运行时升级）",
 );
 
 // 网关详情页「手动升级」只开放 gwlink + gateway-stack，且两者必须也在 ① 里。

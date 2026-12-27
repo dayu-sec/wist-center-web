@@ -6,8 +6,8 @@ import { CERTIFICATE_PUSH_KINDS } from "./releaseComponents";
  * 证书下发：把中心当前的**公开证书**（CA 根）按类型下发给选定网关。
  *
  * 与包下发同一条灰度发布计划：`action = push-certificate`，gwlinkd 核对证书指纹后落到
- * 宿主侧身份目录（`center-ca-g` → `gateway-client-ca.pem`；`center-ca-s` →
- * `control-center.pem`）。证书不是发布制品，所以这里没有版本可选：`spec` 只带证书类型，
+ * 宿主侧身份目录（`center-ca-g` → `gateway-client-ca.pem`）。中心服务端 CA（CA-S）不走
+ * 发布计划下发（信任锚随接入建立）。证书不是发布制品，所以这里没有版本可选：`spec` 只带证书类型，
  * 目标版本由中心在派发时按当前证书指纹填（`to_version`）。不含私钥 / 节点凭据。
  */
 export function CertificatePushPanel() {

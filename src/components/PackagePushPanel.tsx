@@ -19,6 +19,7 @@ import {
 import { GatewayTargetBlock } from "./GatewayTargetBlock";
 import { useDispatchableFleet } from "./useDispatchableFleet";
 import { useGatewayTargets } from "./useGatewayTargets";
+import { useNodeScopedFleet } from "./useNodeScopedFleet";
 import { VersionTabs } from "./VersionTabs";
 import styles from "./PlanForm.module.css";
 
@@ -77,8 +78,6 @@ export function PackagePushPanel({
   const mutation = useCreateUpgradePlan();
   const { data: statusData } = useGatewayStatusView();
   const gateways = statusData?.data ?? [];
-  // 隔离的网关不进候选（中心会在建计划时 409）。
-  const fleetSources = useDispatchableFleet(gateways);
   const modeActive = modeOptions !== undefined;
   const releases = useReleasesForComponents(
     modeActive || component === "" ? [] : [component],
@@ -87,6 +86,14 @@ export function PackagePushPanel({
 
   const [version, setVersion] = useState("");
   const [mode, setMode] = useState(modeOptions?.[0]?.value ?? "");
+  // 节点类型与组件不匹配的（如网关包下发里的探灯）不进候选；
+  // 证书下发（modeOptions）按固定选项值归到 any，两种节点都适用。
+  const nodeScoped = useNodeScopedFleet(
+    gateways,
+    modeActive ? mode : component,
+  );
+  // 隔离的网关不进候选（中心会在建计划时 409）。
+  const fleetSources = useDispatchableFleet(nodeScoped.gateways);
   const [activate, setActivate] = useState(false);
   const [phaseCount, setPhaseCount] = useState(3);
   // 执行约束（服务端要求 `deadline_at` 为 RFC3339、`timeout_seconds` 为正）。
@@ -209,6 +216,8 @@ export function PackagePushPanel({
           fleetSize={fleet.fleetSize}
           offlineCount={fleet.offlineCount}
           quarantinedCount={fleetSources.quarantinedCount}
+          mismatchedCount={nodeScoped.mismatchedCount}
+          scope={nodeScoped.scope}
           exampleFleet={exampleFleet}
           exampleVersions={exampleVersions}
           onToggle={fleet.toggle}
@@ -374,7 +383,7 @@ export function PackagePushPanel({
             ["包", `${component} ${version || "（包内版本）"}`],
             [
               "下发范围",
-              `${plan.phases.reduce((sum, phase) => sum + phase.targetIds.length, 0)} 个网关`,
+              `${plan.phases.reduce((sum, phase) => sum + phase.targetIds.length, 0)} 个节点`,
             ],
             ["灰度阶段", `${plan.phases.length} 批`],
             ["状态", plan.status],

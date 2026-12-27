@@ -27,20 +27,20 @@ interface RouteMeta {
 /** 路由 → 面包屑。detail 段由页面自身补充，这里只负责到二级。 */
 function describeRoute(pathname: string): RouteMeta {
   if (matchPath("/gateways/:gatewayId", pathname)) {
-    return { section: "monitoring", crumbs: ["网关态势", "网关详情"] };
+    return { section: "monitoring", crumbs: ["节点态势", "节点详情"] };
   }
   if (matchPath("/instance/:gatewayId", pathname)) {
-    return { section: "ops", crumbs: ["网关管理", "实例详情"] };
+    return { section: "ops", crumbs: ["节点管理", "实例详情"] };
   }
   switch (pathname) {
     case "/":
-      return { section: "monitoring", crumbs: ["网关态势"] };
+      return { section: "monitoring", crumbs: ["节点态势"] };
     case "/agents":
       return { section: "monitoring", crumbs: ["Agent 总览"] };
     case "/light-authorizations":
       return { section: "monitoring", crumbs: ["探测授权"] };
     case "/instance":
-      return { section: "ops", crumbs: ["网关管理"] };
+      return { section: "ops", crumbs: ["节点管理"] };
     case "/release":
       return { section: "ops", crumbs: ["发布计划"] };
     case "/release/execute":

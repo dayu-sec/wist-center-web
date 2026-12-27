@@ -33,6 +33,7 @@ import {
   fetchGatewayUptime,
   fetchJobs,
   fetchLightAuthorizations,
+  fetchLighthouseNodes,
   fetchLightSettings,
   fetchPackageLatest,
   fetchPackageSources,
@@ -752,6 +753,18 @@ export function useLightAuthorizations(query: LightAuthorizationQuery = {}) {
     queryKey: ["light-authorizations", query],
     queryFn: () => fetchLightAuthorizations(query),
     refetchInterval: 5000,
+    enabled,
+  });
+}
+
+/** 已注册灯塔节点列表（管理面；节点态势 / 节点管理据此区分网关与探灯）。 */
+export function useLighthouseNodes() {
+  useAuthVersion();
+  const enabled = Boolean(getAdminApiToken());
+  return useQuery({
+    queryKey: ["lighthouse-nodes"],
+    queryFn: fetchLighthouseNodes,
+    refetchInterval: enabled ? 15_000 : false,
     enabled,
   });
 }
