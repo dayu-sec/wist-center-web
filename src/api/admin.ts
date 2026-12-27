@@ -329,7 +329,7 @@ export interface AgentLightProbePermit {
 /** 中心对本次暴露面调查的灯塔探测授权签发结果。 */
 export interface AgentLightProbeOutcome {
   queued: boolean;
-  /** `queued=false` 时的跳因：no_probe_ports / no_customer_binding / no_lighthouse_registered。 */
+  /** `queued=false` 时的跳因：no_probe_ports / no_customer_binding / no_lighthouse_registered / light_disabled。 */
   reason?: string;
   mode?: string;
   /** `discovered`（端口由本次暴露面调查发现）。 */
@@ -4252,4 +4252,37 @@ export async function fetchLightAuthorizations(
       ? raw.tasks
       : [];
   return items.map(normalizeLightAuthorization);
+}
+
+/** 中心灯塔实测运行态开关（`GET/PUT /api/v1/admin/light/settings`）。 */
+export interface LightSettingsView {
+  enabled: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+function normalizeLightSettings(raw: any): LightSettingsView {
+  return {
+    enabled: raw?.enabled !== false,
+    updatedBy: nullableString(raw, "updated_by", "updatedBy"),
+    updatedAt: nullableString(raw, "updated_at", "updatedAt"),
+  };
+}
+
+/** 读取中心灯塔实测开关（未设置时后端返回开启）。 */
+export async function fetchLightSettings(): Promise<LightSettingsView> {
+  const raw = await requestJson<any>("/api/v1/admin/light/settings");
+  return normalizeLightSettings(raw);
+}
+
+/** 切换中心灯塔实测开关（运行态，热生效；不重启服务）。 */
+export async function updateLightSettings(
+  enabled: boolean,
+  requestedBy = "admin",
+): Promise<LightSettingsView> {
+  const raw = await requestJson<any>("/api/v1/admin/light/settings", {
+    method: "PUT",
+    body: JSON.stringify({ enabled, requested_by: requestedBy }),
+  });
+  return normalizeLightSettings(raw);
 }

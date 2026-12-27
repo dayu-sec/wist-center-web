@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { LightAuthorization } from "../api";
-import { useLightAuthorizations } from "../hooks";
+import { useLightAuthorizations, useLightSettings, useUpdateLightSettings } from "../hooks";
 import { Badge, ErrorBanner, PageShell, formatDateTime } from "./ui";
 import type { BadgeTone } from "./ui";
 import styles from "./LightAuthorizationsPage.module.css";
@@ -137,6 +137,13 @@ export function LightAuthorizationsPage() {
     [tenantId, lighthouseId, agentId],
   );
   const { data, error, isError } = useLightAuthorizations(query);
+  const {
+    data: lightSettings,
+    error: lightSettingsError,
+    isError: lightSettingsIsError,
+  } = useLightSettings();
+  const updateLightSettings = useUpdateLightSettings();
+  const lightEnabled = lightSettings?.enabled ?? true;
   const all = data ?? [];
   const tasks = status
     ? all.filter((auth) => auth.status === status)
@@ -152,6 +159,41 @@ export function LightAuthorizationsPage() {
       summary="中心签发给客户的灯塔探测许可：每条记录对应一座灯塔的一次探测授权（暴露面调查下发时签发）。探测端口由本次暴露面调查发现（不需要填写或选择），实测结果见灯塔探测记录。待拉取 = 灯塔尚未取件，已拉取 = 灯塔已取走并开始探测，过期后保留 7 天供回看。"
     >
       <section className={styles.content}>
+        <div className={styles.lightSwitch}>
+          <div className={styles.lightSwitchText}>
+            <span className={styles.lightSwitchTitle}>灯塔实测</span>
+            <span className={styles.lightSwitchDesc}>
+              开启后，暴露面调查会向已注册的灯塔签发探测许可；关闭后不再入队，灯塔也拉不到新许可。切换运行态生效，不重启服务。
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={lightEnabled}
+            aria-label="启用灯塔实测"
+            disabled={updateLightSettings.isPending}
+            className={
+              lightEnabled
+                ? `${styles.switchButton} ${styles.switchButtonOn}`
+                : styles.switchButton
+            }
+            onClick={() => updateLightSettings.mutate(!lightEnabled)}
+          >
+            <span className={styles.switchKnob} />
+            <span>{lightEnabled ? "已开启" : "已关闭"}</span>
+          </button>
+        </div>
+        {lightSettingsIsError ? (
+          <ErrorBanner>
+            灯塔实测开关读取失败：{String(lightSettingsError)}（会自动重试）
+          </ErrorBanner>
+        ) : null}
+        {updateLightSettings.isError ? (
+          <ErrorBanner>
+            灯塔实测开关保存失败：{String(updateLightSettings.error)}
+          </ErrorBanner>
+        ) : null}
+
         <div className={styles.toolbar}>
           <div
             className={styles.stateTabs}

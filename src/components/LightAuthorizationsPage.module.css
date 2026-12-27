@@ -16,6 +16,84 @@
   gap: 12px;
 }
 
+.lightSwitch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.lightSwitchText {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lightSwitchTitle {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lightSwitchDesc {
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.switchButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 12px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font-family: var(--font);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.switchButton:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.switchButton:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.switchKnob {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+
+.switchButtonOn {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.switchButtonOn .switchKnob {
+  background: var(--accent-border);
+}
+
 .filter {
   display: flex;
   flex-direction: column;

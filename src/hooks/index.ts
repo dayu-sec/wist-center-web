@@ -33,6 +33,7 @@ import {
   fetchGatewayUptime,
   fetchJobs,
   fetchLightAuthorizations,
+  fetchLightSettings,
   fetchPackageLatest,
   fetchPackageSources,
   fetchReleases,
@@ -58,6 +59,7 @@ import {
   setGatewayQuarantined,
   setPlanArchived,
   setReleaseStatus,
+  updateLightSettings,
   type AdminJobQuery,
   type BindGatewayCustomerCommand,
   type CreateGatewayInstanceCommand,
@@ -751,6 +753,29 @@ export function useLightAuthorizations(query: LightAuthorizationQuery = {}) {
     queryFn: () => fetchLightAuthorizations(query),
     refetchInterval: 5000,
     enabled,
+  });
+}
+
+/** 中心灯塔实测运行态开关（管理面「探测授权」页）。 */
+export function useLightSettings() {
+  useAuthVersion();
+  const enabled = Boolean(getAdminApiToken());
+  return useQuery({
+    queryKey: ["light-settings"],
+    queryFn: fetchLightSettings,
+    enabled,
+  });
+}
+
+/** 切换中心灯塔实测开关，成功后立即刷新区内开关状态。 */
+export function useUpdateLightSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (enabled: boolean) => updateLightSettings(enabled),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(["light-settings"], settings);
+      void queryClient.invalidateQueries({ queryKey: ["light-authorizations"] });
+    },
   });
 }
 

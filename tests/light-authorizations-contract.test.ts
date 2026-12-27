@@ -1,4 +1,8 @@
-import { fetchLightAuthorizations } from "../src/api/admin";
+import {
+  fetchLightAuthorizations,
+  fetchLightSettings,
+  updateLightSettings,
+} from "../src/api/admin";
 
 // 契约测试：客户探测授权页（`GET /api/v1/admin/lighthouse/tasks`）。
 //
@@ -138,5 +142,34 @@ try {
   threw = true;
 }
 assert(threw, "非 200 应抛错，不能回落示例数据");
+
+// --- 5. 运行态灯塔开关：GET / PUT -----------------------------------------
+recorded = [];
+responder = () =>
+  Response.json({ enabled: false, updated_by: "admin", updated_at: "2026-12-27T00:00:00Z" });
+const current = await fetchLightSettings();
+assert(recorded.length === 1, `应只发一次 GET：${recorded.length}`);
+assert(
+  recorded[0].url === "/api/v1/admin/light/settings" && recorded[0].method === "GET",
+  `灯塔开关端点不对：${recorded[0].method} ${recorded[0].url}`,
+);
+assert(current.enabled === false, `enabled 应为 false：${current.enabled}`);
+assert(current.updatedBy === "admin", `updatedBy 不对：${current.updatedBy}`);
+assert(current.updatedAt === "2026-12-27T00:00:00Z", `updatedAt 不对：${current.updatedAt}`);
+
+recorded = [];
+responder = () => Response.json({ enabled: true });
+const saved = await updateLightSettings(true);
+assert(recorded.length === 1, `应只发一次 PUT：${recorded.length}`);
+assert(
+  recorded[0].url === "/api/v1/admin/light/settings" && recorded[0].method === "PUT",
+  `灯塔开关写端点不对：${recorded[0].method} ${recorded[0].url}`,
+);
+assert(saved.enabled === true, `enabled 应为 true：${saved.enabled}`);
+
+// 缺省 enabled（如后端旧版响应）：按开启处理，避免开关显示异常。
+responder = () => Response.json({});
+const defaults = await fetchLightSettings();
+assert(defaults.enabled === true, "缺失 enabled 字段时应按开启处理");
 
 console.log("light-authorizations contract tests passed");

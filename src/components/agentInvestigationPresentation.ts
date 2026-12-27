@@ -257,6 +257,8 @@ export function lightProbeSummary(
         return "未签发灯塔探测授权：网关还没绑定客户。";
       case "no_lighthouse_registered":
         return "未签发灯塔探测授权：没有已注册的灯塔节点。";
+      case "light_disabled":
+        return "未签发灯塔探测授权：中心已关闭灯塔实测（在「探测授权」页开启）。";
       default:
         return `未签发灯塔探测授权${view.reason ? `（${view.reason}）` : ""}。`;
     }
