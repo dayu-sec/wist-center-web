@@ -39,6 +39,8 @@ function describeRoute(pathname: string): RouteMeta {
       return { section: "monitoring", crumbs: ["Agent 总览"] };
     case "/light-authorizations":
       return { section: "monitoring", crumbs: ["探测授权"] };
+    case "/customers":
+      return { section: "monitoring", crumbs: ["客户列表"] };
     case "/instance":
       return { section: "ops", crumbs: ["节点管理"] };
     case "/release":

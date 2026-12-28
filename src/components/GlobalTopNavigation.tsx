@@ -116,12 +116,32 @@ function IconHealth() {
   );
 }
 
+function IconCustomers() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <rect x="2.2" y="2.4" width="11.6" height="3.6" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <rect x="2.2" y="7.4" width="11.6" height="2.4" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="2.2" y="11.2" width="11.6" height="2.4" rx="1" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="4.6" cy="4.2" r="0.8" fill="currentColor" />
+      <circle cx="4.6" cy="8.6" r="0.8" fill="currentColor" />
+      <circle cx="4.6" cy="12.4" r="0.8" fill="currentColor" />
+    </svg>
+  );
+}
+
 const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "监控",
     items: [
       { to: "/", label: "节点态势", icon: <IconOverview />, end: true },
       { to: "/agents", label: "Agent 总览", icon: <IconAgents />, end: true },
+      // 客户列表 + 客户外部 IP（来自 Atlas → Center 的 external-addresses 快照）。
+      {
+        to: "/customers",
+        label: "客户列表",
+        icon: <IconCustomers />,
+        end: true,
+      },
       // 中心签发给客户的探测授权（暴露面调查的灯塔许可）——监控组里只读回看。
       {
         to: "/light-authorizations",

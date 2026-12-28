@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
 import { AgentFleetPage } from "./components/AgentFleetPage";
 import { LightAuthorizationsPage } from "./components/LightAuthorizationsPage";
+import { CustomersPage } from "./components/CustomersPage";
 import { GatewayListPage } from "./components/GatewayListPage";
 import { GatewayDetailPage } from "./components/GatewayDetailPage";
 import { AgentDetailPage } from "./components/AgentDetailPage";
@@ -24,6 +25,8 @@ export function App() {
         <Route path="/agents" element={<AgentFleetPage />} />
         {/* 客户探测授权：中心签发给客户的灯塔探测许可（只读，含过期历史 7 天）。 */}
         <Route path="/light-authorizations" element={<LightAuthorizationsPage />} />
+        {/* 客户列表：中心已知客户及其外部 IP（来自 Atlas → Center 外部地址快照）。 */}
+        <Route path="/customers" element={<CustomersPage />} />
         {/* 网关详情分四个 tab（状态 / 绑定客户 / 运行时控制 / 升级）：
             每个分区都是独立路由，刷新、分享链接、浏览器后退都能回到同一张页。 */}
         <Route path="/gateways/:gatewayId" element={<GatewayDetailPage />} />

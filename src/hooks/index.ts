@@ -16,6 +16,7 @@ import {
   createUpgradePlan,
   deletePlan,
   fetchBackendVersion,
+  fetchCustomers,
   fetchGatewayAgents,
   fetchGatewayBindCommand,
   fetchGatewayBindingHistory,
@@ -737,6 +738,22 @@ export function useJobs(query: AdminJobQuery = {}) {
       const jobs = result.state.data ?? [];
       return jobs.some((job) => !isAdminJobTerminal(job.state)) ? 2000 : false;
     },
+    enabled,
+  });
+}
+
+/**
+ * 客户列表 + 客户外部地址（`GET /api/v1/admin/customers`）。
+ *
+ * 30s 轮询：外部地址快照由 field-api 周期分发，页面保持近实时。
+ */
+export function useCustomers() {
+  useAuthVersion();
+  const enabled = Boolean(getAdminApiToken());
+  return useQuery({
+    queryKey: ["customers"],
+    queryFn: fetchCustomers,
+    refetchInterval: enabled ? 30_000 : false,
     enabled,
   });
 }

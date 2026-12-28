@@ -4156,6 +4156,102 @@ export async function runOpenApiExe(token: string): Promise<OpenApiExeReport> {
   });
 }
 
+// ── 客户列表（中心客户 + 外部地址快照） ──
+
+/** 客户的一条外部地址（来自 Atlas → Center 的 `external-addresses` 快照）。 */
+export interface CustomerExternalAddress {
+  ip: string;
+  family: string;
+  /** eip | wan_ip | eni_public_ip | nat_public_ip | load_balancer_vip | unknown */
+  kind: string;
+  /** dedicated | shared | unknown */
+  sharing: string;
+  provider: string | null;
+  externalRef: string | null;
+  portHints: number[];
+}
+
+export interface CustomerListItem {
+  tenantId: string;
+  gatewayIds: string[];
+  externalAddresses: CustomerExternalAddress[];
+  /** 外部地址快照接收时间（未推过 = null）。 */
+  receivedAt: string | null;
+  /** 快照自报的观测时间（无快照/解析失败 = null）。 */
+  observedAt: string | null;
+  warnings: string[];
+  errors: string[];
+}
+
+function normalizeCustomerExternalAddress(raw: any): CustomerExternalAddress {
+  const hintsRaw = pick(raw, "port_hints", "portHints");
+  const portHints = Array.isArray(hintsRaw)
+    ? hintsRaw.filter((port): port is number => typeof port === "number")
+    : [];
+  return {
+    ip: requiredString(pick(raw, "ip"), "customer.externalAddress.ip"),
+    family: optionalString(pick(raw, "family")) ?? "v4",
+    kind: optionalString(pick(raw, "kind")) ?? "unknown",
+    sharing: optionalString(pick(raw, "sharing")) ?? "unknown",
+    provider: nullableString(raw, "provider"),
+    externalRef: nullableString(raw, "external_ref", "externalRef"),
+    portHints,
+  };
+}
+
+function normalizeCustomer(raw: any): CustomerListItem {
+  const gatewaysRaw = pick(raw, "gateway_ids", "gatewayIds");
+  const gatewayIds = Array.isArray(gatewaysRaw)
+    ? gatewaysRaw.filter(
+        (gateway): gateway is string =>
+          typeof gateway === "string" && gateway.length > 0,
+      )
+    : [];
+  const addressesRaw = pick(raw, "external_addresses", "externalAddresses");
+  const externalAddresses = Array.isArray(addressesRaw)
+    ? addressesRaw.map(normalizeCustomerExternalAddress)
+    : [];
+  const list = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === "string")
+      : [];
+  return {
+    tenantId: requiredString(
+      pick(raw, "tenant_id", "tenantId"),
+      "customer.tenantId",
+    ),
+    gatewayIds,
+    externalAddresses,
+    receivedAt: nullableString(
+      raw,
+      "external_addresses_received_at",
+      "externalAddressesReceivedAt",
+    ),
+    observedAt: nullableString(
+      raw,
+      "external_addresses_observed_at",
+      "externalAddressesObservedAt",
+    ),
+    warnings: list(pick(raw, "warnings")),
+    errors: list(pick(raw, "errors")),
+  };
+}
+
+/**
+ * 客户列表 + 每个客户的外部地址（`GET /api/v1/admin/customers`）。
+ *
+ * **刻意不回落示例**：客户与外部 IP 是运维据此排查的真实资产，示例数据会误导。
+ */
+export async function fetchCustomers(): Promise<CustomerListItem[]> {
+  const raw = await requestJson<any>("/api/v1/admin/customers");
+  const items = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.customers)
+      ? raw.customers
+      : [];
+  return items.map(normalizeCustomer);
+}
+
 // ── 客户探测授权（中心签发的灯塔测试许可） ──
 
 /** 授权状态：待灯塔拉取 / 已被拉取 / 已过期（后端由 expires_at + pulled_at 推导）。 */
