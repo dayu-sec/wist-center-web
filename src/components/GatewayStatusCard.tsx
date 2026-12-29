@@ -23,8 +23,11 @@ export function GatewayStatusCard({
   historyLoading,
   quarantined = false,
   lighthouse,
+  href,
 }: {
   gateway: GatewayStatusView;
+  /** 卡片点击目标（缺省为平台 `/gateways/:id`；客户视图传入带租户的详情路径）。 */
+  href?: string;
   uptime?: number | null;
   history?: GatewayHistory | null;
   historySource?: "real" | "example";
@@ -55,7 +58,7 @@ export function GatewayStatusCard({
       }`}
     >
       <Link
-        to={`/gateways/${encodeURIComponent(gateway.gatewayId)}`}
+        to={href ?? `/gateways/${encodeURIComponent(gateway.gatewayId)}`}
         className={styles.cardLink}
         aria-label={`查看节点 ${gateway.gatewayId} 详情`}
       >

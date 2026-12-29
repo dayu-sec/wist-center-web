@@ -40,6 +40,7 @@
     "test:admin-jobs": "tsx tests/admin-jobs-contract.test.ts",
     "test:light-authorizations": "tsx tests/light-authorizations-contract.test.ts",
     "test:customers": "tsx tests/customers-contract.test.ts",
+    "test:customer-scope": "tsx tests/customer-scope.test.ts",
     "test:version": "tsx tests/version-contract.test.ts",
     "preview": "vite preview",
     "test:agent-investigation": "tsx tests/agent-investigation.test.ts",

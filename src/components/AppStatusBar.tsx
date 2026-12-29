@@ -11,12 +11,19 @@ import {
   useAuthErrorSignal,
   useExampleFallbackCount,
 } from "../hooks";
+import {
+  CUSTOMER_SECTION_LABELS,
+  clearActiveCustomer,
+  parseCustomerRoute,
+} from "../customerScope";
 import { toggleAppTheme, useAppTheme } from "../theme";
+import { ScopeSwitch } from "./ScopeSwitch";
 import styles from "./AppStatusBar.module.css";
 
 const SECTION_LABELS: Record<string, string> = {
   monitoring: "监控",
   ops: "运维",
+  customer: "客户",
 };
 
 interface RouteMeta {
@@ -26,6 +33,16 @@ interface RouteMeta {
 
 /** 路由 → 面包屑。detail 段由页面自身补充，这里只负责到二级。 */
 function describeRoute(pathname: string): RouteMeta {
+  const customerRoute = parseCustomerRoute(pathname);
+  if (customerRoute) {
+    return {
+      section: "customer",
+      crumbs: [
+        customerRoute.tenantId,
+        CUSTOMER_SECTION_LABELS[customerRoute.section],
+      ],
+    };
+  }
   if (matchPath("/gateways/:gatewayId", pathname)) {
     return { section: "monitoring", crumbs: ["节点态势", "节点详情"] };
   }
@@ -120,6 +137,7 @@ export function AppStatusBar() {
   }, [queryClient]);
 
   function handleLogout() {
+    clearActiveCustomer();
     clearAdminApiToken();
     queryClient.removeQueries();
   }
@@ -164,27 +182,32 @@ export function AppStatusBar() {
 
   return (
     <div className={styles.bar}>
-      <nav className={styles.crumbs} aria-label="面包屑">
-        <span className={styles.crumbRoot}>
-          {SECTION_LABELS[route.section]}
-        </span>
-        {route.crumbs.map((crumb, index) => (
-          <span key={crumb} className={styles.crumbGroup}>
-            <span className={styles.sep} aria-hidden="true">
-              /
-            </span>
-            <span
-              className={
-                index === route.crumbs.length - 1
-                  ? styles.crumbCurrent
-                  : styles.crumb
-              }
-            >
-              {crumb}
-            </span>
+      <div className={styles.left}>
+        <nav className={styles.crumbs} aria-label="面包屑">
+          <span className={styles.crumbRoot}>
+            {SECTION_LABELS[route.section]}
           </span>
-        ))}
-      </nav>
+          {route.crumbs.map((crumb, index) => (
+            <span key={`${crumb}-${index}`} className={styles.crumbGroup}>
+              <span className={styles.sep} aria-hidden="true">
+                /
+              </span>
+              <span
+                className={
+                  index === route.crumbs.length - 1
+                    ? styles.crumbCurrent
+                    : styles.crumb
+                }
+              >
+                {crumb}
+              </span>
+            </span>
+          ))}
+        </nav>
+
+        {/* 顶栏一级作用域切换：平台（现有全局导航） / 客户（先选客户再进入）。 */}
+        <ScopeSwitch />
+      </div>
 
       <div className={styles.right}>
         {/* 浅色 / 深色：图标画的是「点下去会切到的那种」（当前深色显示太阳、浅色显示月亮）。 */}

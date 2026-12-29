@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import type { LifecycleEvent } from "../api";
+import { customerGatewayPath } from "../customerScope";
 import {
   useAgentHistories,
   useGatewayAgents,
@@ -44,7 +45,7 @@ import { GatewayVersionText } from "./GatewayVersionText";
 import styles from "./GatewayDetailPage.module.css";
 
 export function GatewayDetailPage() {
-  const { gatewayId = "" } = useParams();
+  const { gatewayId = "", tenantId } = useParams();
   const location = useLocation();
   const tab = resolveGatewayTab(location.pathname);
   const { data: statusData, isLoading } = useGatewayStatus(gatewayId);
@@ -104,7 +105,10 @@ export function GatewayDetailPage() {
     setQuarantineDrafting(false);
     setQuarantineReason("");
   }, [gatewayId]);
-  const base = `/gateways/${encodeURIComponent(gatewayId)}`;
+  // 客户视图内打开详情时沿用客户路由，tab 切换 / Agent 详情都留在客户导航里。
+  const base = tenantId
+    ? customerGatewayPath(tenantId, gatewayId)
+    : `/gateways/${encodeURIComponent(gatewayId)}`;
 
   return (
     <PageShell title={gateway ? `节点 ${gateway.gatewayId}` : "节点详情"}>
@@ -405,7 +409,7 @@ export function GatewayDetailPage() {
                       最后上报 {formatRelativeTime(agent.lastSeenAt)}
                     </span>
                     <Link
-                      to={agentDetailPath(gatewayId, agent.agentId)}
+                      to={agentDetailPath(gatewayId, agent.agentId, tenantId)}
                       className={styles.agentDetailLink}
                     >
                       详情 →

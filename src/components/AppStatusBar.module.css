@@ -13,6 +13,13 @@
   backdrop-filter: blur(10px);
 }
 
+.left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
 .crumbs {
   display: flex;
   align-items: center;
@@ -145,6 +152,10 @@
 @media (max-width: 860px) {
   .bar {
     padding: 0 16px;
+  }
+
+  .left {
+    gap: 10px;
   }
 
   .stamp {

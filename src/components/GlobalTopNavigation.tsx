@@ -1,4 +1,5 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
+import { customerSectionPath, parseCustomerRoute } from "../customerScope";
 import styles from "./GlobalTopNavigation.module.css";
 import { VersionFooter } from "./VersionFooter";
 
@@ -181,6 +182,37 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
+// 客户视图的二级菜单：只展示当前客户自己的节点 / Agent / 外部 IP。
+function customerNavGroups(
+  tenantId: string,
+): { label: string; items: NavItem[] }[] {
+  return [
+    {
+      label: "客户",
+      items: [
+        {
+          to: customerSectionPath(tenantId, "nodes"),
+          label: "节点",
+          icon: <IconOverview />,
+          end: true,
+        },
+        {
+          to: customerSectionPath(tenantId, "agents"),
+          label: "Agent",
+          icon: <IconAgents />,
+          end: true,
+        },
+        {
+          to: customerSectionPath(tenantId, "addresses"),
+          label: "外部 IP",
+          icon: <IconCustomers />,
+          end: true,
+        },
+      ],
+    },
+  ];
+}
+
 interface GlobalTopNavigationProps {
   children?: React.ReactNode;
 }
@@ -194,6 +226,12 @@ interface GlobalTopNavigationProps {
 export function GlobalTopNavigation({
   children,
 }: GlobalTopNavigationProps) {
+  const { pathname } = useLocation();
+  const customerRoute = parseCustomerRoute(pathname);
+  const navGroups = customerRoute
+    ? customerNavGroups(customerRoute.tenantId)
+    : NAV_GROUPS;
+
   return (
     <aside className={styles.container}>
       {children ?? (
@@ -220,8 +258,20 @@ export function GlobalTopNavigation({
             </span>
           </div>
 
+          {customerRoute ? (
+            <div className={styles.customerContext}>
+              <span className={styles.customerContextLabel}>当前客户</span>
+              <span
+                className={styles.customerContextId}
+                title={customerRoute.tenantId}
+              >
+                {customerRoute.tenantId}
+              </span>
+            </div>
+          ) : null}
+
           <nav className={styles.links} aria-label="主导航">
-            {NAV_GROUPS.map((group) => (
+            {navGroups.map((group) => (
               <div className={styles.navGroup} key={group.label}>
                 <span className={styles.navLabel}>{group.label}</span>
                 {group.items.map((item) => (
@@ -229,9 +279,15 @@ export function GlobalTopNavigation({
                     key={item.to}
                     to={item.to}
                     end={item.end}
-                    className={({ isActive }) =>
-                      isActive ? `${styles.link} ${styles.active}` : styles.link
-                    }
+                    className={({ isActive }) => {
+                      // 客户节点详情（/customers/:t/gateways/:id...）仍归属「节点」二级菜单。
+                      const active = customerRoute
+                        ? item.to.endsWith(`/${customerRoute.section}`)
+                        : isActive;
+                      return active
+                        ? `${styles.link} ${styles.active}`
+                        : styles.link;
+                    }}
                   >
                     <span className={styles.linkIcon}>{item.icon}</span>
                     {item.label}

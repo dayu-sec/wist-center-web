@@ -1,9 +1,13 @@
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useParams } from "react-router-dom";
 
 import { AppLayout } from "./components/AppLayout";
 import { AgentFleetPage } from "./components/AgentFleetPage";
 import { LightAuthorizationsPage } from "./components/LightAuthorizationsPage";
 import { CustomersPage } from "./components/CustomersPage";
+import { CustomerNodesPage } from "./components/CustomerNodesPage";
+import { CustomerAgentsPage } from "./components/CustomerAgentsPage";
+import { CustomerAddressesPage } from "./components/CustomerAddressesPage";
+import { customerSectionPath } from "./customerScope";
 import { GatewayListPage } from "./components/GatewayListPage";
 import { GatewayDetailPage } from "./components/GatewayDetailPage";
 import { AgentDetailPage } from "./components/AgentDetailPage";
@@ -16,6 +20,12 @@ import { PackageAddPage } from "./components/PackageAddPage";
 import { ReleasePage } from "./components/ReleasePage";
 import { UpgradePlanApprovePage } from "./components/UpgradePlanApprovePage";
 
+/** `/customers/:tenantId` 及其未知子路径统一进入该客户的「节点」二级菜单。 */
+function CustomerEntryRedirect() {
+  const { tenantId = "" } = useParams();
+  return <Navigate to={customerSectionPath(tenantId, "nodes")} replace />;
+}
+
 export function App() {
   return (
     <Routes>
@@ -27,6 +37,41 @@ export function App() {
         <Route path="/light-authorizations" element={<LightAuthorizationsPage />} />
         {/* 客户列表：中心已知客户及其外部 IP（来自 Atlas → Center 外部地址快照）。 */}
         <Route path="/customers" element={<CustomersPage />} />
+        {/* 客户视图（顶栏「客户」选中客户后进入）：路径带租户，刷新 / 分享可还原。
+            二级菜单：节点 / Agent / 外部 IP，全部只展示当前客户的数据。 */}
+        <Route
+          path="/customers/:tenantId"
+          element={<CustomerEntryRedirect />}
+        />
+        <Route
+          path="/customers/:tenantId/nodes"
+          element={<CustomerNodesPage />}
+        />
+        <Route
+          path="/customers/:tenantId/agents"
+          element={<CustomerAgentsPage />}
+        />
+        <Route
+          path="/customers/:tenantId/addresses"
+          element={<CustomerAddressesPage />}
+        />
+        {/* 客户视图内的节点 / Agent 详情：复用平台详情页，但保留客户路由与二级菜单。 */}
+        <Route
+          path="/customers/:tenantId/gateways/:gatewayId"
+          element={<GatewayDetailPage />}
+        />
+        <Route
+          path="/customers/:tenantId/gateways/:gatewayId/agents/:agentId"
+          element={<AgentDetailPage />}
+        />
+        <Route
+          path="/customers/:tenantId/gateways/:gatewayId/:tab"
+          element={<GatewayDetailPage />}
+        />
+        <Route
+          path="/customers/:tenantId/*"
+          element={<CustomerEntryRedirect />}
+        />
         {/* 网关详情分四个 tab（状态 / 绑定客户 / 运行时控制 / 升级）：
             每个分区都是独立路由，刷新、分享链接、浏览器后退都能回到同一张页。 */}
         <Route path="/gateways/:gatewayId" element={<GatewayDetailPage />} />

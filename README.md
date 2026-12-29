@@ -8,6 +8,10 @@ WistCenter 子系统的浏览器端 WEB 前端（Jumo `module<ui> InsightCenterW
 |---|---|---|
 | `/` | 网关态势（列表 + 全局概览） | ViewGatewayStatus |
 | `/agents` | Agent 总览（版本 → 网关 → 台数，按 agentd_id / IP / 主机名定位） | — |
+| `/customers` | 平台 · 客户列表（客户及其外部 IP 快照） | — |
+| `/customers/:tenantId/nodes` | 客户视图 · 节点（当前客户绑定网关的运行状态） | — |
+| `/customers/:tenantId/agents` | 客户视图 · Agent（当前客户网关下的 Agent） | — |
+| `/customers/:tenantId/addresses` | 客户视图 · 外部 IP（当前客户的外部地址快照） | — |
 | `/gateways/:gatewayId` | 网关详情（状态 / 生命周期 / Agent / 手动升级脚本） | ViewGatewayStatus |
 | `/instance` | 网关管理（实例总览 + 创建） | CreateGatewayInstance / BindGatewayCustomer |
 | `/instance/:gatewayId` | 实例详情（接入材料 / 生命周期） | GetInitialConfig |
@@ -17,6 +21,17 @@ WistCenter 子系统的浏览器端 WEB 前端（Jumo `module<ui> InsightCenterW
 | `/release/execute` | 发布执行（最新 5 条；执行记录 / 已归档；终结计划可归档 / 删除，支持清理失败记录） | ApproveUpgradePlan |
 | `/upgrade-plan` | 升级计划（旧地址，重定向到 `/release`） | CreateUpgradePlan |
 | `/upgrade-plan/approve` | 旧地址，重定向到 `/release/execute` | ApproveUpgradePlan |
+
+## 平台 / 客户视图
+
+顶栏（面包屑右侧）有一级切换「平台 / 客户」：
+
+- **平台**：沿用现有全局导航（监控 / 运维 / 发布与升级）。
+- **客户**：点击后必须先在弹层里选择一个客户（可按客户 / 网关 / 外部 IP 筛选），
+  选完才进入 `/customers/:tenantId/...`；左侧边栏切换为该客户的二级菜单
+  （节点 / Agent / 外部 IP），页面数据都按客户绑定网关过滤。
+- 客户视图路径带租户，刷新、分享链接、浏览器后退都能还原；当前客户只存 sessionStorage，
+  本标签页有效，退出登录即清。
 
 ## 快速开始
 

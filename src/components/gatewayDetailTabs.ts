@@ -16,9 +16,17 @@ export interface GatewayTabItem {
 
 const TAB_SEGMENTS: GatewayTab[] = ["agents", "binding", "runtime", "upgrade"];
 
-/** 路由 → 分区：`/gateways/:id/<tab>`，缺省或认不出的段一律回概览。 */
+/**
+ * 路由 → 分区：`/gateways/:id/<tab>` 或客户视图内的
+ * `/customers/:tenantId/gateways/:id/<tab>`，缺省或认不出的段一律回概览。
+ */
 export function resolveGatewayTab(pathname: string): GatewayTab {
-  const segment = pathname.split("/").filter(Boolean)[2];
+  const segments = pathname.split("/").filter(Boolean);
+  const inCustomerView =
+    segments[0] === "customers" &&
+    Boolean(segments[1]) &&
+    segments[2] === "gateways";
+  const segment = segments[inCustomerView ? 4 : 2];
   return TAB_SEGMENTS.includes(segment as GatewayTab)
     ? (segment as GatewayTab)
     : "overview";

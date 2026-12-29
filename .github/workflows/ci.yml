@@ -98,3 +98,7 @@ jobs:
       # 浅色 / 深色两套 token 的对齐 + 对比度（AA）+ 主题状态机。
       - name: Test (theme contract)
         run: npm run test:theme
+
+      # 顶栏「平台 / 客户」切换、选客户弹层、客户二级菜单与按客户过滤数据。
+      - name: Test (customer scope contract)
+        run: npm run test:customer-scope

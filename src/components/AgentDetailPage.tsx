@@ -34,7 +34,7 @@ const IP_PREVIEW = 2;
  * 而不是层层卡片 —— 详情页要的是密度，卡片才需要描边。
  */
 export function AgentDetailPage() {
-  const { gatewayId = "", agentId = "" } = useParams();
+  const { gatewayId = "", agentId = "", tenantId } = useParams();
   const { data: agentsData, isLoading } = useGatewayAgents(gatewayId);
   const agents = agentsData?.data ?? [];
   const agent = agents.find((item) => item.agentId === agentId) ?? null;
@@ -47,7 +47,7 @@ export function AgentDetailPage() {
   const history = agent ? agentHistoriesData?.[agent.agentId] : undefined;
 
   const refreshAgents = useReportGatewayAgents();
-  const listPath = agentListPath(gatewayId);
+  const listPath = agentListPath(gatewayId, tenantId);
 
   return (
     <PageShell

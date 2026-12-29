@@ -20,6 +20,7 @@ export function GatewayStatusList({
   loading,
   quarantinedIds,
   lighthouses,
+  gatewayHref,
 }: {
   items?: GatewayStatusView[];
   uptimes?: Record<string, number | null>;
@@ -38,6 +39,8 @@ export function GatewayStatusList({
    * `undefined` = 灯塔列表未取到 / 加载中（保留旧展示，不把节点误标）。
    */
   lighthouses?: ReadonlyMap<string, LighthouseNodeView>;
+  /** 节点卡片点击目标（客户视图传入带租户的详情路径；缺省走平台 `/gateways/:id`）。 */
+  gatewayHref?: (gatewayId: string) => string;
 }) {
   const [roleFilter, setRoleFilter] = useState<NodeRoleFilter>("all");
   if (loading && (!items || items.length === 0)) {
@@ -90,6 +93,7 @@ export function GatewayStatusList({
       historySource={histories?.[gateway.gatewayId]?.source}
       historyLoading={historyLoading}
       quarantined={isQuarantined(gateway)}
+      href={gatewayHref?.(gateway.gatewayId)}
       lighthouse={
         lighthouses
           ? (lighthouses.get(gateway.gatewayId) ?? null)

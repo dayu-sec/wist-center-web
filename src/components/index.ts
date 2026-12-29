@@ -1,6 +1,11 @@
 export { AppLayout } from "./AppLayout";
 export { AppStatusBar } from "./AppStatusBar";
 export { GlobalTopNavigation } from "./GlobalTopNavigation";
+export { ScopeSwitch } from "./ScopeSwitch";
+export { CustomerCard } from "./CustomerCard";
+export { CustomerNodesPage } from "./CustomerNodesPage";
+export { CustomerAgentsPage } from "./CustomerAgentsPage";
+export { CustomerAddressesPage } from "./CustomerAddressesPage";
 export { VersionFooter } from "./VersionFooter";
 export { GatewayListPage } from "./GatewayListPage";
 export { GatewayStatusOverviewMetrics } from "./GatewayStatusOverviewMetrics";
