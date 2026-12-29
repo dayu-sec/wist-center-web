@@ -21,6 +21,7 @@ export function GatewayStatusList({
   quarantinedIds,
   lighthouses,
   gatewayHref,
+  layout = "grid",
 }: {
   items?: GatewayStatusView[];
   uptimes?: Record<string, number | null>;
@@ -41,6 +42,8 @@ export function GatewayStatusList({
   lighthouses?: ReadonlyMap<string, LighthouseNodeView>;
   /** 节点卡片点击目标（客户视图传入带租户的详情路径；缺省走平台 `/gateways/:id`）。 */
   gatewayHref?: (gatewayId: string) => string;
+  /** `list` = 单列宽卡（客户视图节点较少时用）；缺省为平台网格布局。 */
+  layout?: "grid" | "list";
 }) {
   const [roleFilter, setRoleFilter] = useState<NodeRoleFilter>("all");
   if (loading && (!items || items.length === 0)) {
@@ -84,6 +87,8 @@ export function GatewayStatusList({
   const activeItems = roleItems.filter((gateway) => !isQuarantined(gateway));
   const quarantinedItems = roleItems.filter(isQuarantined);
 
+  const gridClass =
+    layout === "list" ? `${styles.grid} ${styles.gridList}` : styles.grid;
   const renderCard = (gateway: GatewayStatusView) => (
     <GatewayStatusCard
       key={gateway.gatewayId}
@@ -94,6 +99,7 @@ export function GatewayStatusList({
       historyLoading={historyLoading}
       quarantined={isQuarantined(gateway)}
       href={gatewayHref?.(gateway.gatewayId)}
+      wide={layout === "list"}
       lighthouse={
         lighthouses
           ? (lighthouses.get(gateway.gatewayId) ?? null)
@@ -132,7 +138,7 @@ export function GatewayStatusList({
         </div>
       </div>
       {activeItems.length > 0 ? (
-        <div className={styles.grid}>{activeItems.map(renderCard)}</div>
+        <div className={gridClass}>{activeItems.map(renderCard)}</div>
       ) : (
         <div className={styles.emptyInline}>
           {roleFilter === "all"
@@ -164,7 +170,7 @@ export function GatewayStatusList({
               </span>
             </div>
           </div>
-          <div className={styles.grid}>
+          <div className={gridClass}>
             {quarantinedItems.map(renderCard)}
           </div>
         </section>

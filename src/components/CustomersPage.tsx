@@ -73,7 +73,11 @@ export function CustomersPage() {
         ) : (
           <div className={styles.list}>
             {filtered.map((customer) => (
-              <CustomerCard key={customer.tenantId} customer={customer} />
+              <CustomerCard
+                key={customer.tenantId}
+                customer={customer}
+                showEnterLink
+              />
             ))}
           </div>
         )}

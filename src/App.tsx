@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useParams } from "react-router-dom";
 import { AppLayout } from "./components/AppLayout";
 import { AgentFleetPage } from "./components/AgentFleetPage";
 import { LightAuthorizationsPage } from "./components/LightAuthorizationsPage";
+import { CustomerLightAuthorizationsPage } from "./components/CustomerLightAuthorizationsPage";
 import { CustomersPage } from "./components/CustomersPage";
 import { CustomerNodesPage } from "./components/CustomerNodesPage";
 import { CustomerAgentsPage } from "./components/CustomerAgentsPage";
@@ -50,6 +51,10 @@ export function App() {
         <Route
           path="/customers/:tenantId/agents"
           element={<CustomerAgentsPage />}
+        />
+        <Route
+          path="/customers/:tenantId/light-authorizations"
+          element={<CustomerLightAuthorizationsPage />}
         />
         <Route
           path="/customers/:tenantId/addresses"

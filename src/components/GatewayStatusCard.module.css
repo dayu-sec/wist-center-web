@@ -24,6 +24,40 @@
   text-decoration: none;
 }
 
+.chartSlot {
+  min-width: 0;
+}
+
+/* 宽卡片：客户视图节点不多，用单列宽卡把指标与趋势横向排开，避免右侧大片留白。 */
+.cardWide .cardLink {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 12px 24px;
+}
+
+.cardWide .top {
+  grid-column: 1 / -1;
+}
+
+.cardWide .details {
+  align-self: start;
+}
+
+.cardWide .chartSlot {
+  grid-column: 2;
+  grid-row: 2;
+  padding-left: 20px;
+  border-left: 1px solid var(--border);
+}
+
+/* 宽卡里趋势面板不再自带顶部分隔线与间距，由左右栏间距承担。 */
+.cardWide .chartSlot > div {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
 .card:hover {
   border-color: var(--border-strong);
   background: var(--surface-2);
@@ -184,6 +218,20 @@
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
+}
+
+@media (max-width: 920px) {
+  .cardWide .cardLink {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .cardWide .chartSlot {
+    padding-top: 12px;
+    padding-left: 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
 }
 
 @media (max-width: 390px) {

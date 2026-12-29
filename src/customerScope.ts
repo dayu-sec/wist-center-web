@@ -7,17 +7,20 @@
 import type { CustomerListItem } from "./api";
 
 export type AppScope = "platform" | "customer";
-export type CustomerSection = "nodes" | "agents" | "addresses";
+export type CustomerSection =
+  "nodes" | "agents" | "light-authorizations" | "addresses";
 
 export const CUSTOMER_SECTION_LABELS: Record<CustomerSection, string> = {
   nodes: "节点",
   agents: "Agent",
+  "light-authorizations": "探测授权",
   addresses: "外部 IP",
 };
 
 export const CUSTOMER_SECTIONS: readonly CustomerSection[] = [
   "nodes",
   "agents",
+  "light-authorizations",
   "addresses",
 ];
 

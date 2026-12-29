@@ -1,4 +1,6 @@
+import { Link } from "react-router-dom";
 import type { CustomerExternalAddress, CustomerListItem } from "../api";
+import { customerSectionPath } from "../customerScope";
 import { Badge, formatDateTime } from "./ui";
 import type { BadgeTone } from "./ui";
 import styles from "./CustomersPage.module.css";
@@ -73,7 +75,14 @@ function AddressRow({ address }: { address: CustomerExternalAddress }) {
 }
 
 /** 单个客户的卡片：客户 ID + 绑定网关 + 外部 IP 快照（列表页与客户视图共用）。 */
-export function CustomerCard({ customer }: { customer: CustomerListItem }) {
+export function CustomerCard({
+  customer,
+  showEnterLink = false,
+}: {
+  customer: CustomerListItem;
+  /** 平台客户列表里显示「进入客户视图」入口；客户视图自身不再重复。 */
+  showEnterLink?: boolean;
+}) {
   const addresses = customer.externalAddresses;
   return (
     <div className={styles.customerCard}>
@@ -88,6 +97,15 @@ export function CustomerCard({ customer }: { customer: CustomerListItem }) {
           ) : (
             <span className={styles.gatewayMeta}>暂无绑定网关</span>
           )}
+          {showEnterLink ? (
+            <Link
+              className={styles.enterLink}
+              to={customerSectionPath(customer.tenantId, "nodes")}
+              title={`进入客户 ${customer.tenantId} 的客户视图`}
+            >
+              进入客户视图 →
+            </Link>
+          ) : null}
         </div>
         <div className={styles.customerTimes}>
           <span>

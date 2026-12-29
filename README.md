@@ -8,9 +8,9 @@ WistCenter 子系统的浏览器端 WEB 前端（Jumo `module<ui> InsightCenterW
 |---|---|---|
 | `/` | 网关态势（列表 + 全局概览） | ViewGatewayStatus |
 | `/agents` | Agent 总览（版本 → 网关 → 台数，按 agentd_id / IP / 主机名定位） | — |
-| `/customers` | 平台 · 客户列表（客户及其外部 IP 快照） | — |
 | `/customers/:tenantId/nodes` | 客户视图 · 节点（当前客户绑定网关的运行状态） | — |
 | `/customers/:tenantId/agents` | 客户视图 · Agent（当前客户网关下的 Agent） | — |
+| `/customers/:tenantId/light-authorizations` | 客户视图 · 探测授权（锁定当前客户的灯塔探测许可） | — |
 | `/customers/:tenantId/addresses` | 客户视图 · 外部 IP（当前客户的外部地址快照） | — |
 | `/gateways/:gatewayId` | 网关详情（状态 / 生命周期 / Agent / 手动升级脚本） | ViewGatewayStatus |
 | `/instance` | 网关管理（实例总览 + 创建） | CreateGatewayInstance / BindGatewayCustomer |
@@ -26,10 +26,12 @@ WistCenter 子系统的浏览器端 WEB 前端（Jumo `module<ui> InsightCenterW
 
 顶栏（面包屑右侧）有一级切换「平台 / 客户」：
 
-- **平台**：沿用现有全局导航（监控 / 运维 / 发布与升级）。
+- **平台**：沿用现有全局导航（监控 / 运维 / 发布与升级）；平台侧边栏不再单独放客户列表。
 - **客户**：点击后必须先在弹层里选择一个客户（可按客户 / 网关 / 外部 IP 筛选），
   选完才进入 `/customers/:tenantId/...`；左侧边栏切换为该客户的二级菜单
-  （节点 / Agent / 外部 IP），页面数据都按客户绑定网关过滤。
+  （节点 / Agent / 探测授权 / 外部 IP），页面数据都按客户绑定网关或 tenant 过滤。
+  客户节点卡片与 Agent 详情在客户视图内打开，保留客户导航；平台客户列表卡片也提供
+  「进入客户视图」入口。
 - 客户视图路径带租户，刷新、分享链接、浏览器后退都能还原；当前客户只存 sessionStorage，
   本标签页有效，退出登录即清。
 

@@ -12,6 +12,7 @@ import {
   approveUpgradePlan,
   bindGatewayCustomer,
   cancelJob,
+  cancelUpgradePlan,
   createGatewayInstance,
   createUpgradePlan,
   deletePlan,
@@ -915,6 +916,18 @@ export function useAdvanceUpgradePlan() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (command: PlanRefCommand) => advanceUpgradePlan(command),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["upgrade-plans"] });
+      void queryClient.invalidateQueries({ queryKey: ["upgrade-plan"] });
+    },
+  });
+}
+
+/** 取消一份尚未终结的计划（draft / rolling → canceled）。 */
+export function useCancelUpgradePlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (command: PlanRefCommand) => cancelUpgradePlan(command),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["upgrade-plans"] });
       void queryClient.invalidateQueries({ queryKey: ["upgrade-plan"] });

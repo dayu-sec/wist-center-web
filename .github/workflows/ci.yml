@@ -63,6 +63,10 @@ jobs:
       - name: Test (plan archive contract)
         run: npm run test:plan-archive
 
+      # 执行记录取消：端点 / body / canceled 状态 / 写操作不回落示例 / 页面取消按钮。
+      - name: Test (plan cancel contract)
+        run: npm run test:plan-cancel
+
       # 网关详情页手动升级：单目标 / 单阶段 / 版本去 v 前缀 / spec 与发布页同源。
       - name: Test (manual gateway upgrade)
         run: npm run test:manual-upgrade

@@ -136,13 +136,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
     items: [
       { to: "/", label: "节点态势", icon: <IconOverview />, end: true },
       { to: "/agents", label: "Agent 总览", icon: <IconAgents />, end: true },
-      // 客户列表 + 客户外部 IP（来自 Atlas → Center 的 external-addresses 快照）。
-      {
-        to: "/customers",
-        label: "客户列表",
-        icon: <IconCustomers />,
-        end: true,
-      },
+      // 客户列表不再放平台侧边栏：客户相关视图统一从顶栏「客户」选择客户后进入。
       // 中心签发给客户的探测授权（暴露面调查的灯塔许可）——监控组里只读回看。
       {
         to: "/light-authorizations",
@@ -200,6 +194,12 @@ function customerNavGroups(
           to: customerSectionPath(tenantId, "agents"),
           label: "Agent",
           icon: <IconAgents />,
+          end: true,
+        },
+        {
+          to: customerSectionPath(tenantId, "light-authorizations"),
+          label: "探测授权",
+          icon: <IconProbe />,
           end: true,
         },
         {

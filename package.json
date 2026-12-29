@@ -35,6 +35,7 @@
     "test:theme": "tsx tests/theme-contract.test.ts",
     "test:rollout-log-excerpt": "tsx tests/rollout-log-excerpt.test.ts",
     "test:plan-archive": "tsx tests/plan-archive-contract.test.ts",
+    "test:plan-cancel": "tsx tests/plan-cancel-contract.test.ts",
     "test:plan-delete": "tsx tests/plan-delete-contract.test.ts",
     "test:release-download-job": "tsx tests/release-download-job-contract.test.ts",
     "test:admin-jobs": "tsx tests/admin-jobs-contract.test.ts",

@@ -14,7 +14,7 @@ import {
   useGatewayUptimes,
   useLighthouseNodes,
 } from "../hooks";
-import { ErrorBanner, LoadingDots, MetricCard, PageShell } from "./ui";
+import { ErrorBanner, LoadingDots, PageShell } from "./ui";
 import { ExampleDataTag } from "./GatewayStatusOverviewMetrics";
 import { GatewayStatusList } from "./GatewayStatusList";
 import { lighthouseMapByGateway } from "./nodeRole";
@@ -76,25 +76,6 @@ export function CustomerNodesPage() {
   );
 
   const uptimes = uptimesData ?? {};
-  const averageUptime = useMemo(() => {
-    const values = Object.values(uptimes).filter(
-      (value): value is number => typeof value === "number",
-    );
-    if (values.length === 0) return null;
-    return values.reduce((sum, value) => sum + value, 0) / values.length;
-  }, [uptimes]);
-
-  const onlineCount = statusItems.filter(
-    (gateway) => gateway.status === "online",
-  ).length;
-  const offlineCount = statusItems.length - onlineCount;
-  const abnormalCount = statusItems.filter(
-    (gateway) =>
-      gateway.health === "degraded" || gateway.health === "unhealthy",
-  ).length;
-  const externalCount = customer?.externalAddresses.length ?? 0;
-  const averageUptimeText =
-    averageUptime === null ? "—" : `${(averageUptime * 100).toFixed(1)}%`;
 
   return (
     <PageShell
@@ -126,11 +107,11 @@ export function CustomerNodesPage() {
         <section className={styles.content}>
           <div className={styles.empty}>
             未找到客户 <strong>{tenantId}</strong>
-            ：该客户可能已解绑或不在客户目录中。请重新选择客户，或回到平台「客户列表」查看全局。
+            ：该客户可能已解绑或不在客户目录中。请重新选择客户，或返回平台首页。
           </div>
           <div>
-            <Link className={styles.link} to="/customers">
-              返回平台客户列表 →
+            <Link className={styles.link} to="/">
+              返回平台首页 →
             </Link>
           </div>
         </section>
@@ -138,34 +119,6 @@ export function CustomerNodesPage() {
 
       {customer ? (
         <>
-          <section className={styles.summarySection}>
-            <div className={styles.summaryGrid}>
-              <MetricCard
-                label="绑定节点"
-                value={customer.gatewayIds.length}
-                tone="accent"
-              />
-              <MetricCard
-                label="状态上报"
-                value={statusItems.length}
-                tone="accent"
-              />
-              <MetricCard label="在线" value={onlineCount} tone="green" />
-              <MetricCard label="离线" value={offlineCount} tone="red" />
-              <MetricCard
-                label="降级 / 异常"
-                value={abnormalCount}
-                tone="amber"
-              />
-              <MetricCard
-                label="平均在线率（1h）"
-                value={averageUptimeText}
-                tone="green"
-              />
-              <MetricCard label="外部 IP" value={externalCount} tone="green" />
-            </div>
-          </section>
-
           <ExampleDataTag source={statusData?.source} />
 
           {statusItems.length > 0 ? (
@@ -180,6 +133,7 @@ export function CustomerNodesPage() {
               gatewayHref={(gatewayId) =>
                 customerGatewayPath(tenantId, gatewayId)
               }
+              layout="list"
             />
           ) : (
             <section className={styles.content}>

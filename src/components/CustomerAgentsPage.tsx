@@ -84,11 +84,11 @@ export function CustomerAgentsPage() {
         <section className={scopeStyles.content}>
           <div className={scopeStyles.empty}>
             未找到客户 <strong>{tenantId}</strong>
-            ：该客户可能已解绑或不在客户目录中。请重新选择客户，或回到平台「客户列表」查看全局。
+            ：该客户可能已解绑或不在客户目录中。请重新选择客户，或返回平台首页。
           </div>
           <div>
-            <Link className={scopeStyles.link} to="/customers">
-              返回平台客户列表 →
+            <Link className={scopeStyles.link} to="/">
+              返回平台首页 →
             </Link>
           </div>
         </section>
@@ -279,10 +279,7 @@ export function CustomerAgentsPage() {
                             <td>
                               <Link
                                 className={fleetStyles.gatewayLink}
-                                to={agentListPath(
-                                  agent.gatewayId,
-                                  tenantId,
-                                )}
+                                to={agentListPath(agent.gatewayId, tenantId)}
                               >
                                 {agent.gatewayId}
                               </Link>

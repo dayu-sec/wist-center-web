@@ -24,10 +24,13 @@ export function GatewayStatusCard({
   quarantined = false,
   lighthouse,
   href,
+  wide = false,
 }: {
   gateway: GatewayStatusView;
   /** 卡片点击目标（缺省为平台 `/gateways/:id`；客户视图传入带租户的详情路径）。 */
   href?: string;
+  /** 宽卡片布局：指标条与趋势横向并排，适合客户视图这类节点数不多的单列列表。 */
+  wide?: boolean;
   uptime?: number | null;
   history?: GatewayHistory | null;
   historySource?: "real" | "example";
@@ -53,9 +56,9 @@ export function GatewayStatusCard({
 
   return (
     <article
-      className={`${styles.card} ${isOffline ? styles.offlineCard : ""} ${
-        quarantined ? styles.quarantineCard : ""
-      }`}
+      className={`${styles.card} ${wide ? styles.cardWide : ""} ${
+        isOffline ? styles.offlineCard : ""
+      } ${quarantined ? styles.quarantineCard : ""}`}
     >
       <Link
         to={href ?? `/gateways/${encodeURIComponent(gateway.gatewayId)}`}
@@ -131,13 +134,15 @@ export function GatewayStatusCard({
             </div>
           </div>
         </div>
-        <GatewayHistoryChart
-          history={history}
-          source={historySource}
-          loading={historyLoading}
-          compact
-          title="最近 1 小时趋势"
-        />
+        <div className={styles.chartSlot}>
+          <GatewayHistoryChart
+            history={history}
+            source={historySource}
+            loading={historyLoading}
+            compact
+            title="最近 1 小时趋势"
+          />
+        </div>
       </Link>
     </article>
   );

@@ -153,6 +153,34 @@
   cursor: not-allowed;
 }
 
+/* 计划级「取消」：与「批准/推进」并排，危险动作，描边次级样式。 */
+.cancelButton {
+  flex-shrink: 0;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--crit-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--crit);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cancelButton:hover:not(:disabled) {
+  background: var(--crit-soft);
+}
+
+.cancelButton:focus-visible {
+  outline: none;
+  box-shadow: var(--ring-crit);
+}
+
+.cancelButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* 计划级「重试失败项」：与「批准/推进」并排，但**不是**主行动（重试是补救），用描边次级样式。 */
 .retryButton {
   flex-shrink: 0;

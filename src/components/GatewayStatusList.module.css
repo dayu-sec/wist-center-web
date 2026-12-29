@@ -103,6 +103,11 @@
   gap: 12px;
 }
 
+/* 客户视图：节点不会很多，用单列宽卡而不是多列网格。 */
+.gridList {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .empty {
   display: flex;
   flex-direction: column;
@@ -140,6 +145,10 @@
   }
 
   .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .gridList {
     grid-template-columns: 1fr;
   }
 }

@@ -6,6 +6,7 @@ export { CustomerCard } from "./CustomerCard";
 export { CustomerNodesPage } from "./CustomerNodesPage";
 export { CustomerAgentsPage } from "./CustomerAgentsPage";
 export { CustomerAddressesPage } from "./CustomerAddressesPage";
+export { CustomerLightAuthorizationsPage } from "./CustomerLightAuthorizationsPage";
 export { VersionFooter } from "./VersionFooter";
 export { GatewayListPage } from "./GatewayListPage";
 export { GatewayStatusOverviewMetrics } from "./GatewayStatusOverviewMetrics";

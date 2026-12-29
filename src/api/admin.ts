@@ -3383,6 +3383,22 @@ export async function approveUpgradePlan(
 }
 
 /**
+ * 取消尚未终结的计划（`CancelRolloutPlan`）：`draft` / `rolling` → `canceled`。
+ *
+ * 取消后中心不再下发后续阶段；已终结的计划中心回 409。
+ * **刻意不回落示例**：写操作，失败要冒出来（与 `createUpgradePlan` 同取舍）。
+ */
+export async function cancelUpgradePlan(
+  command: PlanRefCommand,
+): Promise<ExampleResult<RolloutPlan>> {
+  const raw = await requestJson<any>("/api/v1/admin/rollout-plans/cancel", {
+    method: "POST",
+    body: JSON.stringify({ plan_id: command.planId }),
+  });
+  return { source: "real", data: normalizeRolloutPlan(raw) };
+}
+
+/**
  * 人工推进到下一阶段（`AdvanceRolloutPlan`）。
  *
  * **刻意不回落示例**：写操作，失败要冒出来（与 `createUpgradePlan` 同取舍）。

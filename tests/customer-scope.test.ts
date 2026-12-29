@@ -50,6 +50,11 @@ assert(
   agents?.tenantId === "cust-a" && agents.section === "agents",
   `Agent 路由解析不对：${JSON.stringify(agents)}`,
 );
+const probes = parseCustomerRoute("/customers/cust-a/light-authorizations");
+assert(
+  probes?.tenantId === "cust-a" && probes.section === "light-authorizations",
+  `探测授权路由解析不对：${JSON.stringify(probes)}`,
+);
 const addresses = parseCustomerRoute("/customers/cust-a/addresses");
 assert(
   addresses?.tenantId === "cust-a" && addresses.section === "addresses",
@@ -78,8 +83,7 @@ assert(
   "客户节点详情路径必须编码租户与网关 id",
 );
 assert(
-  parseCustomerRoute("/customers/cust-a/gateways/gw-001")?.section ===
-    "nodes",
+  parseCustomerRoute("/customers/cust-a/gateways/gw-001")?.section === "nodes",
   "客户视图内的节点详情必须仍归属「节点」二级菜单",
 );
 assert(
@@ -179,18 +183,24 @@ assert(
 
 const nav = read("components/GlobalTopNavigation.tsx");
 assert(
+  !nav.includes('label: "客户列表"'),
+  "平台侧边栏不再提供「客户列表」菜单（客户视图统一从顶栏「客户」进入）",
+);
+assert(
   nav.includes("parseCustomerRoute(pathname)") &&
     nav.includes('customerSectionPath(tenantId, "nodes")') &&
     nav.includes('customerSectionPath(tenantId, "agents")') &&
+    nav.includes('customerSectionPath(tenantId, "light-authorizations")') &&
     nav.includes('customerSectionPath(tenantId, "addresses")') &&
     nav.includes("customerContext"),
-  "客户视图下侧边栏必须切换为客户二级菜单（节点 / Agent / 外部 IP）并显示当前客户",
+  "客户视图下侧边栏必须切换为客户二级菜单（节点 / Agent / 探测授权 / 外部 IP）并显示当前客户",
 );
 
 const app = read("App.tsx");
 for (const path of [
   'path="/customers/:tenantId/nodes"',
   'path="/customers/:tenantId/agents"',
+  'path="/customers/:tenantId/light-authorizations"',
   'path="/customers/:tenantId/addresses"',
 ]) {
   assert(app.includes(path), `App.tsx 缺少客户路由：${path}`);
@@ -199,8 +209,9 @@ for (const path of [
 const nodesPage = read("components/CustomerNodesPage.tsx");
 assert(
   nodesPage.includes("filterByCustomer(statusData?.data, gatewayIds)") &&
-    nodesPage.includes("useGatewayStatusView"),
-  "客户节点页必须按客户绑定网关过滤节点状态",
+    nodesPage.includes("useGatewayStatusView") &&
+    nodesPage.includes('layout="list"'),
+  "客户节点页必须按客户绑定网关过滤节点状态，并使用单列宽卡布局",
 );
 const agentsPage = read("components/CustomerAgentsPage.tsx");
 assert(
@@ -213,6 +224,13 @@ assert(
   addressesPage.includes("findCustomer(customers, tenantId)") &&
     addressesPage.includes("CustomerCard"),
   "客户外部 IP 页必须展示当前客户的外部地址快照",
+);
+const lightPage = read("components/LightAuthorizationsPage.tsx");
+assert(
+  lightPage.includes("lockedTenantId") &&
+    lightPage.includes("auth.tenantId === lockedTenantId") &&
+    lightPage.includes("{lockedTenantId ? null : <LightSettingsSwitch />}"),
+  "客户探测授权必须锁定当前客户、前端兜底过滤，并隐藏平台级灯塔开关",
 );
 
 console.log("customer scope contract tests passed");

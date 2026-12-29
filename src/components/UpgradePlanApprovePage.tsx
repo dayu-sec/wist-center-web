@@ -6,6 +6,7 @@ import {
 import {
   useAdvanceUpgradePlan,
   useApproveUpgradePlan,
+  useCancelUpgradePlan,
   useDeletePlans,
   useRetryUpgradePlan,
   useSetPlanArchived,
@@ -51,6 +52,17 @@ function retryErrorMessage(error: unknown): string {
       return "这份计划不是「已失败」终态（HTTP 409）：滚动中的计划请先「推进」把当前阶段了结（失败也算了结）后再重试。";
     if (error.status === 400)
       return "没有可重试的失败目标（HTTP 400）：刷新页面，按当前逐目标进度重试。";
+    if (error.status === 404) return "计划已不存在（HTTP 404）：刷新列表看看。";
+    return `HTTP ${error.status}，请检查中心日志。`;
+  }
+  return "响应不符合当前契约，请检查中心与前端版本。";
+}
+
+/** 取消失败的原因：409 = 计划已终结（只有 draft / rolling 能取消）。 */
+function cancelErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 409)
+      return "只有尚未终结（草稿 / 灰度中）的计划能取消（HTTP 409）：已终结计划无需取消。";
     if (error.status === 404) return "计划已不存在（HTTP 404）：刷新列表看看。";
     return `HTTP ${error.status}，请检查中心日志。`;
   }
@@ -110,12 +122,14 @@ export function UpgradePlanApprovePage() {
     .slice(0, MAX_VISIBLE_PLANS);
   const approve = useApproveUpgradePlan();
   const advance = useAdvanceUpgradePlan();
+  const cancel = useCancelUpgradePlan();
   const retry = useRetryUpgradePlan();
   const archive = useSetPlanArchived();
   const clearFailed = useDeletePlans();
   const busy =
     approve.isPending ||
     advance.isPending ||
+    cancel.isPending ||
     retry.isPending ||
     archive.isPending ||
     clearFailed.isPending;
@@ -126,6 +140,13 @@ export function UpgradePlanApprovePage() {
   );
   // 重派的回执：新计划就是「补跑计划」，页面要说清「重派成了哪一份」。
   const retried = retry.data?.data ?? null;
+
+  /** 取消尚未终结的计划：不再下发当前 / 后续阶段，不可恢复。 */
+  function handleCancelPlan(planId: string) {
+    const question = `确定取消计划 ${planId}？取消后不再下发当前或后续阶段，且不可恢复。`;
+    if (!window.confirm(question)) return;
+    cancel.mutate({ planId });
+  }
 
   /** 批量清理执行记录里的失败计划（顺序逐条删，单条失败不打断其余）。 */
   function handleClearFailed() {
@@ -206,6 +227,11 @@ export function UpgradePlanApprovePage() {
       {retry.error ? (
         <ErrorBanner>重派失败：{retryErrorMessage(retry.error)}</ErrorBanner>
       ) : null}
+      {cancel.error ? (
+        <ErrorBanner>
+          取消失败：{cancelErrorMessage(cancel.error)}
+        </ErrorBanner>
+      ) : null}
       {archive.error ? (
         <ErrorBanner>
           归档失败：{archiveErrorMessage(archive.error)}
@@ -252,6 +278,11 @@ export function UpgradePlanApprovePage() {
             );
             const archived = Boolean(plan.archivedAt);
             const archivable = isArchivableStatus(plan.status);
+            const cancelable =
+              !archived &&
+              (plan.status === "draft" || plan.status === "rolling");
+            const cancelPending =
+              cancel.isPending && cancel.variables?.planId === plan.planId;
             const archivePending =
               archive.isPending && archive.variables?.planId === plan.planId;
             // 只对**已终结失败**的计划给重试：滚动态先「推进」把当前阶段了结（失败也算了结）；
@@ -277,6 +308,17 @@ export function UpgradePlanApprovePage() {
                   <Badge tone={rolloutToneToBadge(planStatusTone(plan.status))}>
                     {planStatusLabel(plan.status)}
                   </Badge>
+                  {cancelable ? (
+                    <button
+                      type="button"
+                      className={styles.cancelButton}
+                      disabled={busy}
+                      onClick={() => handleCancelPlan(plan.planId)}
+                      title="取消计划：不再下发当前或后续阶段（不可恢复）"
+                    >
+                      {cancelPending ? "取消中…" : "取消"}
+                    </button>
+                  ) : null}
                   {plan.status === "draft" ? (
                     <button
                       type="button"
