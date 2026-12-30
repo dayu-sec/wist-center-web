@@ -20,7 +20,8 @@ type ReleaseFlow =
   | "certificate"
   | "knowledge"
   | "wparse-rules"
-  | "wparse-infra";
+  | "wparse-infra"
+  | "wparse-infra-platform";
 
 type Flow = { key: ReleaseFlow; name: string; tagline?: string };
 
@@ -78,7 +79,12 @@ const FLOW_GROUPS: { key: string; label: string; flows: Flow[] }[] = [
       {
         key: "wparse-infra",
         name: "wparse-infra",
-        tagline: "配置 / infra tag 发布",
+        tagline: "自建模式配置 / infra tag 发布",
+      },
+      {
+        key: "wparse-infra-platform",
+        name: "wparse-infra-platform",
+        tagline: "平台模式配置 / infra tag 发布",
       },
     ],
   },
@@ -163,8 +169,13 @@ export function ReleasePage() {
             <KnowledgePackagePushPanel />
           ) : activeFlow === "wparse-rules" ? (
             <WparseReleasePanel repoName="wparse-rules" title="wparse-rules 发布" />
-          ) : (
+          ) : activeFlow === "wparse-infra" ? (
             <WparseReleasePanel repoName="wparse-infra" title="wparse-infra 发布" />
+          ) : (
+            <WparseReleasePanel
+              repoName="wparse-infra-platform"
+              title="wparse-infra-platform 发布"
+            />
           )}
         </div>
       </section>

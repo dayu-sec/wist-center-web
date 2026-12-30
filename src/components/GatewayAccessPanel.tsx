@@ -218,9 +218,10 @@ export function GatewayAccessPanel({
                 label="安装代码（curl … | bash）"
                 code={issued.installAllCommand}
                 hint={
-                  issued.expiresAt
+                  (issued.expiresAt
                     ? `全新安装需先设定网关对外域名（脚本会提示输入，或 GATEWAY_DOMAIN=gw.example.com bash）。命令带一次性接入券，有效期至 ${formatDateTime(issued.expiresAt)}，过期请重新轮换。`
-                    : "全新安装需先设定网关对外域名（脚本会提示输入，或 GATEWAY_DOMAIN=… bash）。命令带一次性接入券，刷新后请重新轮换。"
+                    : "全新安装需先设定网关对外域名（脚本会提示输入，或 GATEWAY_DOMAIN=… bash）。命令带一次性接入券，刷新后请重新轮换。") +
+                  " 部署模式缺省为自建模式（self）；平台模式安装请把末尾的 bash 改为 GATEWAY_MODE=platform bash（或在 URL 末尾追加 &mode=platform）。"
                 }
               />
             ) : (

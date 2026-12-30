@@ -36,6 +36,8 @@ export interface GatewayStatusView {
   gxVersion: string | null;
   // gwlinkd（网关宿主侧常驻）**自身**版本；与上面 `version`（网关容器）分开。老数据为 null。
   gwlinkdVersion: string | null;
+  // 网关部署模式（self / platform）；老网关未上报 / 老中心不返回时为 null。
+  deploymentMode: string | null;
   // 网关对外域名（管理面「对外地址」‖`[server] public_base_url`）；后端 0.9 起上报，老数据为 null。
   publicBaseUrl: string | null;
   status: GatewayStatus;
@@ -951,6 +953,11 @@ function normalizeGatewayStatusView(payload: any): GatewayStatusView {
       "gwlinkd_version",
       "gwlinkdVersion",
     ),
+    deploymentMode: nullableString(
+      payload,
+      "deployment_mode",
+      "deploymentMode",
+    ),
     publicBaseUrl: nullableString(payload, "public_base_url", "publicBaseUrl"),
     status: normalizeGatewayStatus(payload.status),
     health: normalizeGatewayHealth(payload.health),
@@ -1471,6 +1478,7 @@ const NO_GATEWAY_EXTRAS = {
   gopsVersion: null,
   gxVersion: null,
   gwlinkdVersion: null,
+  deploymentMode: null,
   publicBaseUrl: null,
   uptimeSeconds: null,
   agentCount: null,
@@ -3639,6 +3647,8 @@ export async function fetchGatewayControlCommand(
 export interface WparseRepo {
   name: string;
   group: string;
+  /** 只作用于某个网关部署模式：self / platform；null = 通用。 */
+  mode: string | null;
   provider: string;
   repo: string;
   tagSource: string;
@@ -3664,6 +3674,7 @@ export interface WparseTag {
 export interface WparseTagsView {
   name: string;
   group: string;
+  mode: string | null;
   repo: string;
   provider: string;
   source: string;
@@ -3692,6 +3703,7 @@ function normalizeWparseRepo(raw: any): WparseRepo {
   return {
     name: requiredString(raw?.name, "name"),
     group: requiredString(raw?.group, "group"),
+    mode: nullableString(raw, "mode"),
     provider: requiredString(raw?.provider, "provider"),
     repo: requiredString(raw?.repo, "repo"),
     tagSource: typeof raw?.tag_source === "string" ? raw.tag_source : "manual",
@@ -3722,6 +3734,7 @@ function normalizeWparseTags(raw: any): WparseTagsView {
   return {
     name: requiredString(raw?.name, "name"),
     group: requiredString(raw?.group, "group"),
+    mode: nullableString(raw, "mode"),
     repo: requiredString(raw?.repo, "repo"),
     provider: requiredString(raw?.provider, "provider"),
     source: typeof raw?.source === "string" ? raw.source : "manual",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 
 import { ApiError } from "../api";
 import {
@@ -18,6 +18,11 @@ import {
   validWparseTag,
   wparsePlanTargetCount,
 } from "./wparseRelease";
+
+/** 老网关未上报 deploymentMode 时按自建（self）处理。 */
+function effectiveDeploymentMode(mode: string | null | undefined): string {
+  return mode ?? "self";
+}
 
 /**
  * 规则 / 配置发布入口（`wparse-rules` / `wparse-infra`）。
@@ -42,6 +47,29 @@ export function WparseReleasePanel({
   // 写操作不能用示例机队：示例里的 gateway_id 在中心不存在。
   const exampleFleet = statusData?.source === "example";
   const publish = usePublishWparseRelease(repoName);
+  // 带 mode 的入口（如 infra 的 self / platform 仓库）只匹配对应部署模式的网关；
+  // 老网关未上报 deploymentMode 时按自建（self）处理，与后端规则一致。
+  const requiredMode = repo?.mode ?? null;
+  const eligibleGateways = useMemo(
+    () =>
+      requiredMode
+        ? gateways.filter(
+            (gateway) =>
+              effectiveDeploymentMode(gateway.deploymentMode) === requiredMode,
+          )
+        : gateways,
+    [gateways, requiredMode],
+  );
+  const excludedGateways = useMemo(
+    () =>
+      requiredMode
+        ? gateways.filter(
+            (gateway) =>
+              effectiveDeploymentMode(gateway.deploymentMode) !== requiredMode,
+          )
+        : [],
+    [gateways, requiredMode],
+  );
 
   const [tag, setTag] = useState("");
   const [manual, setManual] = useState(false);
@@ -66,23 +94,29 @@ export function WparseReleasePanel({
     }
   }, [tag, tagOptions]);
 
-  // 目标默认勾选在线网关；用户手动改过之后不再自动覆盖。
+  // 入口 / 模式切换后重新初始化目标：旧选择可能属于另一个模式的仓库。
+  useEffect(() => {
+    initializedTargets.current = false;
+    setSelectedIds(new Set());
+  }, [repoName, requiredMode]);
+
+  // 目标默认勾选匹配模式且在线的网关；用户手动改过之后不再自动覆盖。
   // 示例机队不参与初始化：示例里的 gateway_id 在中心不存在；等真实数据到达后再勾。
   useEffect(() => {
     if (exampleFleet) {
       initializedTargets.current = false;
       return;
     }
-    if (initializedTargets.current || gateways.length === 0) return;
+    if (initializedTargets.current || eligibleGateways.length === 0) return;
     initializedTargets.current = true;
     setSelectedIds(
       new Set(
-        gateways
+        eligibleGateways
           .filter((gateway) => gateway.status !== "offline")
           .map((gateway) => gateway.gatewayId),
       ),
     );
-  }, [exampleFleet, gateways]);
+  }, [exampleFleet, eligibleGateways]);
 
   const maxTargets = repos.data?.maxTargets ?? 20;
   const tooManyTargets = selectedIds.size > maxTargets;
@@ -138,6 +172,11 @@ export function WparseReleasePanel({
             <span>
               <strong>group</strong> {repo.group}
             </span>
+            {repo.mode ? (
+              <span>
+                <strong>mode</strong> {repo.mode}
+              </span>
+            ) : null}
             <span>
               <strong>provider</strong> {repo.provider}
             </span>
@@ -245,13 +284,21 @@ export function WparseReleasePanel({
                   最多发布到 {maxTargets} 台，当前选了 {selectedIds.size} 台；请先取消一些目标。
                 </div>
               ) : null}
-              {gateways.length === 0 ? (
+              {requiredMode && excludedGateways.length > 0 ? (
+                <div className={planStyles.formNote}>
+                  仅显示部署模式为 {requiredMode} 的网关（未上报按 self 处理）；已隐藏{" "}
+                  {excludedGateways.length} 台模式不匹配的网关。
+                </div>
+              ) : null}
+              {eligibleGateways.length === 0 ? (
                 <div className={planStyles.empty}>
-                  暂无已接入的网关：先完成接入并等网关首次上报。
+                  {requiredMode
+                    ? `没有部署模式为 ${requiredMode} 的网关。`
+                    : "暂无已接入的网关：先完成接入并等网关首次上报。"}
                 </div>
               ) : (
                 <div className={styles.gatewayList}>
-                  {gateways.map((gateway) => (
+                  {eligibleGateways.map((gateway) => (
                     <label key={gateway.gatewayId} className={styles.gatewayRow}>
                       <input
                         type="checkbox"
@@ -259,6 +306,16 @@ export function WparseReleasePanel({
                         onChange={() => toggleGateway(gateway.gatewayId)}
                       />
                       <span className={styles.gatewayId}>{gateway.gatewayId}</span>
+                      <span
+                        className={styles.gatewayMode}
+                        title={
+                          gateway.deploymentMode
+                            ? undefined
+                            : "未上报部署模式，按自建模式（self）处理"
+                        }
+                      >
+                        {gateway.deploymentMode ?? "self"}
+                      </span>
                       <span className={styles.gatewayVersion}>{gateway.version}</span>
                       <GatewayOnlineStatusBadge value={gateway.status} />
                     </label>
