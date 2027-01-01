@@ -703,6 +703,8 @@ export interface CreateGatewayInstanceCommand {
 export interface RotateGatewayLinkTokenCommand {
   gatewayId: string;
   requestedBy: string;
+  /** 安装命令里的部署模式（self / platform）；缺省 self。 */
+  mode?: "self" | "platform";
 }
 
 export interface BindGatewayCustomerCommand {
@@ -2532,7 +2534,13 @@ export async function rotateGatewayLinkToken(
   // ——曾因此让「示例实例」页生成出一条看似可用、实则 http/无 CA 的链接。真实失败就让它冒出来。
   const raw = (await requestJson<any>(path, {
     method: "POST",
-    body: JSON.stringify({ requested_by: command.requestedBy }),
+    body: JSON.stringify({
+      requested_by: command.requestedBy,
+      // self 是后端缺省值，不额外发送字段：老中心（deny_unknown_fields）仍能正常签发。
+      ...(command.mode && command.mode !== "self"
+        ? { mode: command.mode }
+        : {}),
+    }),
   })) as any;
   return {
     source: "real",

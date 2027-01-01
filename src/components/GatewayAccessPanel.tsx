@@ -75,35 +75,55 @@ export function GatewayAccessPanel({
   const [issued, setIssued] = useState<IssuedLinkToken | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // 部署模式：决定安装命令 URL 里的 mode（self / platform）。
+  const [deploymentMode, setDeploymentMode] = useState<"self" | "platform">(
+    "self",
+  );
   // 自动签发只做一次（同一 gatewayId）：避免重渲染反复轮换。
   const autoIssuedFor = useRef<string | null>(null);
 
-  const issue = useCallback(async () => {
-    if (!gatewayId) return;
-    setPending(true);
-    setError(null);
-    try {
-      const result = await rotateGatewayLinkToken({
-        gatewayId,
-        requestedBy: "admin",
-      });
-      const install = result.data.install;
-      setIssued({
-        linkToken: install.linkToken,
-        initUrl: install.initUrl,
-        trustBundlePem: install.trustBundlePem,
-        expiresAt: result.data.linkExpiresAt,
-        installAllCommand: install.installAllCommand,
-        prepareCommand: install.prepareCommand,
-        installLinkdCommand: install.installLinkdCommand,
-      });
-      void queryClient.invalidateQueries({ queryKey: ["gateway-instances"] });
-    } catch (cause) {
-      setError(String(cause));
-    } finally {
-      setPending(false);
+  const issue = useCallback(
+    async (modeOverride?: "self" | "platform") => {
+      if (!gatewayId) return;
+      const mode = modeOverride ?? deploymentMode;
+      setPending(true);
+      setError(null);
+      try {
+        const result = await rotateGatewayLinkToken({
+          gatewayId,
+          requestedBy: "admin",
+          mode,
+        });
+        const install = result.data.install;
+        setIssued({
+          linkToken: install.linkToken,
+          initUrl: install.initUrl,
+          trustBundlePem: install.trustBundlePem,
+          expiresAt: result.data.linkExpiresAt,
+          installAllCommand: install.installAllCommand,
+          prepareCommand: install.prepareCommand,
+          installLinkdCommand: install.installLinkdCommand,
+        });
+        void queryClient.invalidateQueries({ queryKey: ["gateway-instances"] });
+      } catch (cause) {
+        setError(String(cause));
+      } finally {
+        setPending(false);
+      }
+    },
+    [deploymentMode, gatewayId, queryClient],
+  );
+
+  function handleModeChange(next: "self" | "platform") {
+    if (next === deploymentMode) return;
+    setDeploymentMode(next);
+    // 已经签发过时切换模式，重新签发一次让安装命令同步带上新的 mode（会轮换接入券）。
+    // 先清掉旧材料：重签失败时不能把旧 mode 的命令/链接摆在选中了另一个 mode 的界面上。
+    if (issued && !example && gatewayId) {
+      setIssued(null);
+      void issue(next);
     }
-  }, [gatewayId, queryClient]);
+  }
 
   // 进入页面即自动签发一次（后端实例存在、且**这台还没接入**时）：让「安装代码 + 接入链接」直接
   // 可见，无需手动点。注意：这会**轮换**该实例当前的接入券（旧券立即作废）。
@@ -213,6 +233,47 @@ export function GatewayAccessPanel({
               </div>
             </div>
 
+            <div className={styles.modeRow}>
+              <span className={styles.modeLabel}>部署模式</span>
+              <div
+                className={styles.modeGroup}
+                role="group"
+                aria-label="网关部署模式"
+              >
+                <button
+                  type="button"
+                  className={
+                    deploymentMode === "self"
+                      ? `${styles.modeButton} ${styles.modeButtonActive}`
+                      : styles.modeButton
+                  }
+                  aria-pressed={deploymentMode === "self"}
+                  disabled={pending || example}
+                  onClick={() => handleModeChange("self")}
+                >
+                  自建模式（self）
+                </button>
+                <button
+                  type="button"
+                  className={
+                    deploymentMode === "platform"
+                      ? `${styles.modeButton} ${styles.modeButtonActive}`
+                      : styles.modeButton
+                  }
+                  aria-pressed={deploymentMode === "platform"}
+                  disabled={pending || example}
+                  onClick={() => handleModeChange("platform")}
+                >
+                  平台模式（platform）
+                </button>
+              </div>
+              {issued ? (
+                <span className={styles.modeHint}>
+                  切换模式会重新签发接入券，旧券立即作废。
+                </span>
+              ) : null}
+            </div>
+
             {issued?.installAllCommand ? (
               <CodeBlock
                 label="安装代码（curl … | bash）"
@@ -221,7 +282,7 @@ export function GatewayAccessPanel({
                   (issued.expiresAt
                     ? `全新安装需先设定网关对外域名（脚本会提示输入，或 GATEWAY_DOMAIN=gw.example.com bash）。命令带一次性接入券，有效期至 ${formatDateTime(issued.expiresAt)}，过期请重新轮换。`
                     : "全新安装需先设定网关对外域名（脚本会提示输入，或 GATEWAY_DOMAIN=… bash）。命令带一次性接入券，刷新后请重新轮换。") +
-                  " 部署模式缺省为自建模式（self）；平台模式安装请把末尾的 bash 改为 GATEWAY_MODE=platform bash（或在 URL 末尾追加 &mode=platform）。"
+                  " 部署模式由上方选择（自建模式 self / 平台模式 platform），安装命令已带对应 mode 参数。"
                 }
               />
             ) : (
