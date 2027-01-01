@@ -58,11 +58,13 @@ const {
   adminCommandTargetStateTone,
   buildAdminCommandPayload,
   buildCreateCommandRequest,
+  buildFactRefreshFanOutRequests,
   findAdminCommandKind,
   isTerminalAdminCommandState,
   parseListField,
   parsePortsField,
   parseTargetIds,
+  validateAllAgentsTarget,
 } = await import("../src/components/commandsForm");
 api.setAdminApiToken("admin-token-under-test");
 
@@ -364,6 +366,65 @@ assert(
   "目标 id 去重保序",
 );
 
+// 3.8b 「该网关全体 Agent」：只有 fact-refresh 声明支持，且只接单个网关。
+assert(
+  findAdminCommandKind("gateway.agent-fact-refresh")?.supportsAllAgents === true,
+  "发现快照（立即重采）必须支持「该网关全体 Agent」",
+);
+for (const kind of [
+  "gateway.agent-investigate",
+  "gateway.agent-self-check",
+  "gateway.agent-watch-flow",
+  "gateway.agent-fact-extract",
+]) {
+  assert(
+    findAdminCommandKind(kind)?.supportsAllAgents !== true,
+    `${kind} 不应声明支持全体 Agent`,
+  );
+}
+assert(
+  validateAllAgentsTarget([]) !== null,
+  "没选网关必须报错",
+);
+assert(
+  validateAllAgentsTarget(["gw-1"]) === null,
+  "单网关合法",
+);
+assert(
+  validateAllAgentsTarget(["gw-1", "gw-2"]) !== null,
+  "多个网关不能做「该网关全体 Agent」",
+);
+const fanOut = buildFactRefreshFanOutRequests("gw-1", ["agent-1", "agent-2"], {
+  reason: "  全体重采  ",
+  dispatchNow: true,
+});
+assert(fanOut.length === 2, "每台 Agent 一条指令");
+assert(
+  fanOut.every(
+    (request) =>
+      request.kind === "gateway.agent-fact-refresh" &&
+      request.target.ids.length === 1 &&
+      request.target.ids[0] === "gw-1" &&
+      request.dispatch_now === true &&
+      request.reason === "全体重采",
+  ),
+  `全体展开的请求体口径不对：${JSON.stringify(fanOut)}`,
+);
+assert(
+  JSON.stringify(fanOut.map((request) => request.payload)) ===
+    JSON.stringify([{ agent_id: "agent-1" }, { agent_id: "agent-2" }]),
+  `每台 payload 只带各自的 agent_id：${JSON.stringify(fanOut.map((request) => request.payload))}`,
+);
+const fanOutPending = buildFactRefreshFanOutRequests(
+  "gw-1",
+  ["agent-1"],
+  { dispatchNow: false },
+);
+assert(
+  fanOutPending[0].dispatch_now === false,
+  "全体展开也尊重「创建后立即下发」开关",
+);
+
 // 3.9 创建请求体：高危 kind 永远 dispatch_now=false。
 const highRisk = buildCreateCommandRequest(
   "gateway.restart-process",
@@ -643,6 +704,12 @@ assert(
 assert(
   read("api/admin.ts").includes('id: "weak-passwords"'),
   "调查题面清单必须包含 weak-passwords（第 8 题）",
+);
+const commandsPage = read("components/CommandsPage.tsx");
+assert(
+  commandsPage.includes("该网关全体 Agent") &&
+    commandsPage.includes("useLaunchFactRefreshForAgents"),
+  "指令页必须接上「该网关全体 Agent」的发现快照入口",
 );
 
 console.log("commands contract: ok");

@@ -28,6 +28,8 @@ export interface AdminCommandKindSpec {
   requiresExplicitDispatch: boolean;
   /** payload 必须带 `agent_id`（在网关下精确到一台 Agent）。 */
   needsAgent: boolean;
+  /** 支持「该网关全体 Agent」：按网关内 Agent 清单逐台展开成多条指令。 */
+  supportsAllAgents?: boolean;
   form: AdminCommandFormKind;
 }
 
@@ -91,9 +93,10 @@ export const ADMIN_COMMAND_KINDS: readonly AdminCommandKindSpec[] = [
   {
     kind: "gateway.agent-fact-refresh",
     label: "发现快照（立即重采）",
-    hint: "让 Agent 立即重采事实并上送一帧发现快照（DSNAP），不等控制面的周期设置。",
+    hint: "让 Agent 立即重采事实并上送一帧发现快照（DSNAP），不等控制面的周期设置；可对单个网关下的全体 Agent 逐台下发。",
     requiresExplicitDispatch: false,
     needsAgent: true,
+    supportsAllAgents: true,
     form: "agent-only",
   },
 ];
@@ -413,6 +416,41 @@ export function parseTargetIds(raw: string): string[] {
     ids.push(item);
   }
   return ids;
+}
+
+/**
+ * 「该网关全体 Agent」只能落在单个网关上：多选时“全体”的范围不确定。
+ * 返回可直接展示的错误文案；合法返回 `null`。
+ */
+export function validateAllAgentsTarget(
+  targetIds: readonly string[],
+): string | null {
+  if (targetIds.length === 0) return "至少选择一个目标网关 id";
+  if (targetIds.length > 1) {
+    return "「该网关全体 Agent」只支持单个目标网关：请只选择一个网关";
+  }
+  return null;
+}
+
+/**
+ * 「该网关全体 Agent」展开：每台 Agent 一条 `gateway.agent-fact-refresh` 指令。
+ *
+ * 后端契约是「一个目标网关 + 一个 `agent_id`」（payload 只收单个 agent_id），
+ * 所以全体下发由页面按网关内 Agent 清单逐台展开；每条与单台表单同一个口径。
+ */
+export function buildFactRefreshFanOutRequests(
+  gatewayId: string,
+  agentIds: readonly string[],
+  options: { reason?: string; dispatchNow?: boolean } = {},
+): ReturnType<typeof buildCreateCommandRequest>[] {
+  return agentIds.map((agentId) =>
+    buildCreateCommandRequest(
+      "gateway.agent-fact-refresh",
+      [gatewayId],
+      { agent_id: agentId.trim() },
+      options,
+    ),
+  );
 }
 
 /** 整条指令的创建体（页面预览 / 契约测试用；与 `createAdminCommand` 同一口径）。 */

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   fetchAdminCommandTarget,
+  fetchGatewayAgents,
   INVESTIGATION_TOPICS,
   type AdminCommandTargetView,
   type AdminCommandView,
@@ -12,7 +13,9 @@ import {
   useCancelAdminCommand,
   useCreateAdminCommand,
   useDispatchAdminCommand,
+  useGatewayAgents,
   useGatewayStatusView,
+  useLaunchFactRefreshForAgents,
 } from "../hooks";
 import {
   ADMIN_COMMAND_KINDS,
@@ -28,6 +31,7 @@ import {
   buildCreateCommandRequest,
   findAdminCommandKind,
   parseTargetIds,
+  validateAllAgentsTarget,
   type CommandFormFields,
 } from "./commandsForm";
 import {
@@ -60,6 +64,12 @@ const RESULT_FILTERS: { value: string; label: string }[] = [
   { value: "expired", label: "已过期" },
 ];
 
+/** 「发现快照（立即重采）」的下发范围：单台 Agent / 该网关全体 Agent。 */
+const FACT_REFRESH_SCOPE_OPTIONS = [
+  { value: "one", label: "单台 Agent" },
+  { value: "all", label: "该网关全体 Agent" },
+];
+
 /** 只跟页面表单有关的字段（其余字段由 `buildAdminCommandPayload` 按 kind 取用）。 */
 interface CommandCreateForm {
   kind: string;
@@ -67,6 +77,8 @@ interface CommandCreateForm {
   fields: CommandFormFields;
   reason: string;
   dispatchNow: boolean;
+  /** 发现快照（立即重采）：true = 对该网关下全体 Agent 逐台展开（只支持单个网关）。 */
+  allAgents: boolean;
 }
 
 const INITIAL_CREATE_FORM: CommandCreateForm = {
@@ -75,6 +87,7 @@ const INITIAL_CREATE_FORM: CommandCreateForm = {
   fields: { ...EMPTY_COMMAND_FORM },
   reason: "",
   dispatchNow: true,
+  allAgents: false,
 };
 
 /**
@@ -116,6 +129,7 @@ export function CommandsPage() {
 
   const statusView = useGatewayStatusView();
   const { create, dispatch, cancel } = useCommandsActions();
+  const factRefreshAll = useLaunchFactRefreshForAgents();
 
   const spec = findAdminCommandKind(createForm.kind);
   const setFormField = (key: keyof CommandFormFields, value: string) => {
@@ -134,6 +148,16 @@ export function CommandsPage() {
     [statusView.data],
   );
   const selectedTargets = parseTargetIds(createForm.targetText);
+  // 「全体 Agent」只对声明了 supportsAllAgents 的 kind 生效，且只能落在单个网关上。
+  const allAgentsMode =
+    createForm.allAgents && spec?.supportsAllAgents === true;
+  const allAgentsGatewayId =
+    allAgentsMode && selectedTargets.length === 1 ? selectedTargets[0] : "";
+  const gatewayAgentsQuery = useGatewayAgents(allAgentsGatewayId);
+  const gatewayAgentIds = (gatewayAgentsQuery.data?.data ?? []).map(
+    (agent) => agent.agentId,
+  );
+  const submitting = create.isPending || factRefreshAll.isPending;
   const toggleTarget = (gatewayId: string) => {
     const selected = new Set(selectedTargets);
     if (selected.has(gatewayId)) selected.delete(gatewayId);
@@ -145,10 +169,71 @@ export function CommandsPage() {
     setCreateError(null);
   };
 
-  const submitCreate = () => {
+  const submitCreate = async () => {
     const targetIds = parseTargetIds(createForm.targetText);
     if (targetIds.length === 0) {
       setCreateError("至少选择一个目标网关 id");
+      return;
+    }
+    if (allAgentsMode) {
+      const targetError = validateAllAgentsTarget(targetIds);
+      if (targetError) {
+        setCreateError(targetError);
+        return;
+      }
+      const gatewayId = targetIds[0];
+      setCreateError(null);
+      setNotice(null);
+      let agentIds: string[] = [];
+      try {
+        const result = await fetchGatewayAgents(gatewayId);
+        agentIds = (result.data ?? []).map((agent) => agent.agentId);
+      } catch (error) {
+        setCreateError(
+          `读取网关 Agent 清单失败：${describeAdminCommandError(error)}`,
+        );
+        return;
+      }
+      if (agentIds.length === 0) {
+        setCreateError(`网关 ${gatewayId} 下没有 Agent，无法下发全体重采`);
+        return;
+      }
+      const dispatchNow = createForm.dispatchNow;
+      factRefreshAll.mutate(
+        {
+          gatewayId,
+          agentIds,
+          reason: createForm.reason,
+          dispatchNow,
+        },
+        {
+          onSuccess: (result) => {
+            if (result.created.length > 0) {
+              setNotice(
+                dispatchNow
+                  ? `已向 ${result.created.length} 台 Agent 下发「发现快照（立即重采）」（每台一条指令），状态会随网关回执更新。`
+                  : `已创建 ${result.created.length} 条「发现快照（立即重采）」指令（未下发），在下面列表里逐条点「立即下发」。`,
+              );
+            }
+            if (result.failed.length > 0) {
+              setCreateError(
+                `以下 Agent 创建失败：${result.failed
+                  .map(
+                    (item) =>
+                      `${item.agentId}（${describeAdminCommandError(item.error)}）`,
+                  )
+                  .join("；")}`,
+              );
+            }
+            setCreateForm((current) => ({ ...current, reason: "" }));
+          },
+          onError: (error) => {
+            setCreateError(
+              `批量下发失败：${describeAdminCommandError(error)}`,
+            );
+          },
+        },
+      );
       return;
     }
     const built = buildAdminCommandPayload(createForm.kind, createForm.fields);
@@ -304,7 +389,7 @@ export function CommandsPage() {
                 <ChoiceChips
                   ariaLabel="指令种类"
                   value={createForm.kind}
-                  disabled={create.isPending}
+                  disabled={submitting}
                   options={ADMIN_COMMAND_KINDS.map((item) => ({
                     value: item.kind,
                     label: item.label,
@@ -318,6 +403,8 @@ export function CommandsPage() {
                         ?.requiresExplicitDispatch
                         ? false
                         : true,
+                      // 「全体 Agent」只属于声明了 supportsAllAgents 的 kind。
+                      allAgents: false,
                     }));
                     setCreateError(null);
                   }}
@@ -330,7 +417,7 @@ export function CommandsPage() {
                   type="text"
                   placeholder="如 gw-001, gw-002"
                   value={createForm.targetText}
-                  disabled={create.isPending}
+                  disabled={submitting}
                   onChange={(event) => {
                     setCreateForm((current) => ({
                       ...current,
@@ -356,7 +443,7 @@ export function CommandsPage() {
                           key={gatewayId}
                           type="button"
                           aria-pressed={selected}
-                          disabled={create.isPending}
+                          disabled={submitting}
                           className={
                             selected
                               ? styles.targetChipActive
@@ -376,18 +463,55 @@ export function CommandsPage() {
 
             {spec?.needsAgent ? (
               <div className={styles.createGrid}>
-                <label className={styles.field}>
-                  <span>Agent id（网关下的一台）</span>
-                  <input
-                    type="text"
-                    placeholder="如 agent-host-xxxx"
-                    value={createForm.fields.agentId}
-                    disabled={create.isPending}
-                    onChange={(event) =>
-                      setFormField("agentId", event.target.value)
-                    }
-                  />
-                </label>
+                {spec.supportsAllAgents ? (
+                  <div className={styles.field}>
+                    <span>下发范围</span>
+                    <ChoiceChips
+                      ariaLabel="下发范围"
+                      value={createForm.allAgents ? "all" : "one"}
+                      disabled={submitting}
+                      options={FACT_REFRESH_SCOPE_OPTIONS}
+                      onChange={(value) => {
+                        setCreateForm((current) => ({
+                          ...current,
+                          allAgents: value === "all",
+                        }));
+                        setCreateError(null);
+                      }}
+                    />
+                  </div>
+                ) : null}
+                {allAgentsMode ? (
+                  <div className={styles.field}>
+                    <span>全体 Agent</span>
+                    <span className={styles.fieldNote}>
+                      {selectedTargets.length === 0
+                        ? "先选择一个目标网关。"
+                        : selectedTargets.length > 1
+                          ? "「该网关全体 Agent」只支持单个目标网关：请只选一个网关。"
+                          : gatewayAgentsQuery.isLoading
+                            ? `正在读取网关 ${selectedTargets[0]} 的 Agent 清单…`
+                            : gatewayAgentsQuery.isError
+                              ? `读取网关 ${selectedTargets[0]} 的 Agent 清单失败：${describeAdminCommandError(gatewayAgentsQuery.error)}`
+                              : gatewayAgentIds.length === 0
+                                ? `网关 ${selectedTargets[0]} 下没有 Agent。`
+                                : `网关 ${selectedTargets[0]} 下共 ${gatewayAgentIds.length} 台：${gatewayAgentIds.join("、")}（每台一条指令）`}
+                    </span>
+                  </div>
+                ) : (
+                  <label className={styles.field}>
+                    <span>Agent id（网关下的一台）</span>
+                    <input
+                      type="text"
+                      placeholder="如 agent-host-xxxx"
+                      value={createForm.fields.agentId}
+                      disabled={submitting}
+                      onChange={(event) =>
+                        setFormField("agentId", event.target.value)
+                      }
+                    />
+                  </label>
+                )}
               </div>
             ) : null}
 
@@ -398,7 +522,7 @@ export function CommandsPage() {
                   <ChoiceChips
                     ariaLabel="重启目标"
                     value={createForm.fields.process}
-                    disabled={create.isPending}
+                    disabled={submitting}
                     options={RESTART_PROCESSES}
                     onChange={(value) => setFormField("process", value)}
                   />
@@ -409,7 +533,7 @@ export function CommandsPage() {
             {spec?.form === "investigate" ? (
               <InvestigationFields
                 fields={createForm.fields}
-                disabled={create.isPending}
+                disabled={submitting}
                 onChange={setFormField}
               />
             ) : null}
@@ -423,7 +547,7 @@ export function CommandsPage() {
                     inputMode="numeric"
                     placeholder="默认 600（最大 1800）"
                     value={createForm.fields.durationSeconds}
-                    disabled={create.isPending}
+                    disabled={submitting}
                     onChange={(event) =>
                       setFormField("durationSeconds", event.target.value)
                     }
@@ -435,7 +559,7 @@ export function CommandsPage() {
                     type="text"
                     placeholder="可空：默认内网几段"
                     value={createForm.fields.cidrs}
-                    disabled={create.isPending}
+                    disabled={submitting}
                     onChange={(event) =>
                       setFormField("cidrs", event.target.value)
                     }
@@ -447,7 +571,7 @@ export function CommandsPage() {
                     type="text"
                     placeholder="可空：默认常见端口"
                     value={createForm.fields.ports}
-                    disabled={create.isPending}
+                    disabled={submitting}
                     onChange={(event) =>
                       setFormField("ports", event.target.value)
                     }
@@ -459,7 +583,7 @@ export function CommandsPage() {
                     type="text"
                     placeholder="如 eth0"
                     value={createForm.fields.ifname}
-                    disabled={create.isPending}
+                    disabled={submitting}
                     onChange={(event) =>
                       setFormField("ifname", event.target.value)
                     }
@@ -475,7 +599,7 @@ export function CommandsPage() {
                   <ChoiceChips
                     ariaLabel="事实类型"
                     value={createForm.fields.factKind}
-                    disabled={create.isPending}
+                    disabled={submitting}
                     options={FACT_KINDS}
                     onChange={(value) => setFormField("factKind", value)}
                   />
@@ -487,7 +611,7 @@ export function CommandsPage() {
                     inputMode="numeric"
                     placeholder="可空（agentd 默认）"
                     value={createForm.fields.maxEntries}
-                    disabled={create.isPending}
+                    disabled={submitting}
                     onChange={(event) =>
                       setFormField("maxEntries", event.target.value)
                     }
@@ -504,7 +628,7 @@ export function CommandsPage() {
                   placeholder="为什么发这条指令"
                   value={createForm.reason}
                   maxLength={200}
-                  disabled={create.isPending}
+                  disabled={submitting}
                   onChange={(event) =>
                     setCreateForm((current) => ({
                       ...current,
@@ -525,7 +649,7 @@ export function CommandsPage() {
                   <input
                     type="checkbox"
                     checked={createForm.dispatchNow}
-                    disabled={create.isPending}
+                    disabled={submitting}
                     onChange={(event) =>
                       setCreateForm((current) => ({
                         ...current,
@@ -539,10 +663,12 @@ export function CommandsPage() {
               <button
                 type="button"
                 className={styles.primaryButton}
-                disabled={create.isPending}
-                onClick={submitCreate}
+                disabled={submitting}
+                onClick={() => {
+                  void submitCreate();
+                }}
               >
-                {create.isPending ? "提交中…" : "创建指令"}
+                {submitting ? "提交中…" : "创建指令"}
               </button>
             </div>
 

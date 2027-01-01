@@ -102,7 +102,10 @@ import {
   type LaunchAgentFactExtractInput,
   type LaunchAgentWatchFlowInput,
 } from "../api";
-import { isTerminalAdminCommandState } from "../components/commandsForm";
+import {
+  buildFactRefreshFanOutRequests,
+  isTerminalAdminCommandState,
+} from "../components/commandsForm";
 import { isTerminalCommandState } from "../components/gatewayOps";
 
 /**
@@ -1415,6 +1418,63 @@ export function useLaunchAgentFactRefresh() {
       agentId: string;
       reason?: string;
     }) => launchAgentFactRefresh(input.gatewayId, input.agentId, input.reason),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+export interface FactRefreshFanOutFailure {
+  agentId: string;
+  error: unknown;
+}
+
+export interface FactRefreshFanOutResult {
+  created: { agentId: string; commandId: string }[];
+  failed: FactRefreshFanOutFailure[];
+}
+
+/**
+ * 发现快照立即重采「该网关全体 Agent」：按网关内 Agent 清单逐台创建一条指令。
+ *
+ * 后端契约是「一个目标网关 + 一个 `agent_id`」，所以全体下发由前端逐台展开（每台一条
+ * `gateway.agent-fact-refresh`，仍可逐条看回执）。顺序提交而不是 `Promise.all`：
+ * 避免一次性把中心打满，失败也能逐台归因。
+ */
+export function useLaunchFactRefreshForAgents() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      gatewayId: string;
+      agentIds: string[];
+      reason?: string;
+      dispatchNow?: boolean;
+    }): Promise<FactRefreshFanOutResult> => {
+      const requests = buildFactRefreshFanOutRequests(
+        input.gatewayId,
+        input.agentIds,
+        { reason: input.reason, dispatchNow: input.dispatchNow },
+      );
+      const created: { agentId: string; commandId: string }[] = [];
+      const failed: FactRefreshFanOutFailure[] = [];
+      for (const request of requests) {
+        const agentId = String(request.payload.agent_id ?? "");
+        try {
+          const command = await createAdminCommand({
+            kind: request.kind,
+            targetType: request.target.type,
+            targetIds: request.target.ids,
+            payload: request.payload,
+            reason: request.reason,
+            dispatchNow: request.dispatch_now,
+          });
+          created.push({ agentId, commandId: command.commandId });
+        } catch (error) {
+          failed.push({ agentId, error });
+        }
+      }
+      return { created, failed };
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
     },
