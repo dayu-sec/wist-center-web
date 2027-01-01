@@ -44,6 +44,7 @@ function assert(condition: unknown, message: string): asserts condition {
 assert(topicLabel("disk") === "磁盘", "disk → 磁盘");
 assert(topicLabel("logins") === "登录历史", "logins → 登录历史（第 7 题不得缺）");
 assert(topicLabel("telemetry-health") === "采集自检", "telemetry-health → 采集自检");
+assert(topicLabel("weak-passwords") === "弱口令", "weak-passwords → 弱口令（第 8 题不得缺）");
 assert(topicLabel("memory") === "memory", "未知题面原样返回");
 
 // 1b) 能力/授权门槛：未上报不锁菜单；上报后按交集锁住并说明理由。
@@ -102,6 +103,19 @@ assert(
   buildInvestigationLaunchInput("disk", { ...EMPTY_INVESTIGATION_FORM, top: "x" }, "")
     .error !== undefined,
   "非法整数要在页面报错",
+);
+const weakPasswords = buildInvestigationLaunchInput(
+  "weak-passwords",
+  { ...EMPTY_INVESTIGATION_FORM, limit: "50", maxSeconds: "30", top: "5" },
+  "",
+);
+assert(
+  weakPasswords.input?.limit === 50 && weakPasswords.input.maxSeconds === 30,
+  "weak-passwords 的两个参数要收进来",
+);
+assert(
+  weakPasswords.input?.top === undefined,
+  "weak-passwords 不接受跨题参数 top",
 );
 // 1d) 暴露面调查不需要页面填端口：页面只发 topic，由中心自动选端口。
 const exposure = buildInvestigationLaunchInput(

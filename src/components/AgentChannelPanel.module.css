@@ -1,0 +1,221 @@
+/* 迁出通道（自检 / 限时观测 / 事实抽取）面板：与 AgentInvestigationPanel 同一套语汇。 */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.channel,
+.channelActive {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease,
+    background 120ms ease;
+}
+
+.channel:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.channel:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.channelActive {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.channelActive:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.launchBar {
+  display: flex;
+  flex: 1 1 280px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 280px;
+}
+
+.reason {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 260px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-2, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.reason:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.launch,
+.confirm {
+  flex: none;
+  padding: 4px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.launch:hover,
+.confirm:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* 二次确认换成实心：这一步会真的在客户机上执行动作。 */
+.confirm {
+  background: var(--accent);
+  color: var(--surface, #fff);
+}
+
+.launch:disabled,
+.confirm:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.cancel {
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-4);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.cancel:hover {
+  color: var(--text-2);
+}
+
+.hint {
+  color: var(--text-4);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-4);
+  font-size: 10.5px;
+}
+
+.field input,
+.field select {
+  box-sizing: border-box;
+  width: 180px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface-2, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.choiceStatic {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.field input:focus-visible,
+.field select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.error {
+  color: var(--crit);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.notice {
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.notice code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+.link {
+  margin-left: 4px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}

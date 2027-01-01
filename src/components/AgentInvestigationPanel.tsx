@@ -244,6 +244,28 @@ export function AgentInvestigationPanel({
         </div>
       ) : null}
 
+      {effectiveTopic === "weak-passwords" ? (
+        <div className={styles.fields}>
+          <ParamField
+            label="最多核对 N 个账号"
+            placeholder="默认 200（由 gateway 夹紧上限）"
+            value={form.limit}
+            min={1}
+            disabled={launch.isPending}
+            onChange={(value) => updateForm("limit", value)}
+          />
+          <ParamField
+            label="最长秒数"
+            placeholder="默认 120（最大 300）"
+            value={form.maxSeconds}
+            min={1}
+            max={300}
+            disabled={launch.isPending}
+            onChange={(value) => updateForm("maxSeconds", value)}
+          />
+        </div>
+      ) : null}
+
       {effectiveTopic === null ? (
         <div className={styles.warn}>
           当前没有可下发的调查面：这台机器可能还没被授权，或 agentd 还没上报调查能力。

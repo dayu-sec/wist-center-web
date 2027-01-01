@@ -91,6 +91,15 @@ function IconJobs() {
   );
 }
 
+function IconCommand() {
+  return (
+    <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+      <path d="M3 3.4 7.4 8 3 12.6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.6 12.2h4.4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 function IconProbe() {
   return (
     <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -154,6 +163,8 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       // 任务队列放在运维组：它回答的是「中心现在在忙什么 / 刚才为什么失败」，
       // 与「发什么版本」是两件事。
       { to: "/jobs", label: "任务队列", icon: <IconJobs />, end: true },
+      // 指令：中心统一下发给网关 / Agent 的指令（体检 / 重启 / 调查 / 自检 / 观测 / 事实抽取）。
+      { to: "/commands", label: "指令", icon: <IconCommand />, end: true },
     ],
   },
   {

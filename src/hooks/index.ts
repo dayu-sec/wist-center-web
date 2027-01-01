@@ -11,11 +11,15 @@ import {
   advanceUpgradePlan,
   approveUpgradePlan,
   bindGatewayCustomer,
+  cancelAdminCommand,
   cancelJob,
   cancelUpgradePlan,
+  createAdminCommand,
   createGatewayInstance,
   createUpgradePlan,
   deletePlan,
+  dispatchAdminCommand,
+  fetchAdminCommands,
   fetchBackendVersion,
   fetchCustomers,
   fetchGatewayAgents,
@@ -63,6 +67,7 @@ import {
   setPlanArchived,
   setReleaseStatus,
   updateLightSettings,
+  type AdminCommandListQuery,
   type AdminJobQuery,
   type BindGatewayCustomerCommand,
   type CreateGatewayInstanceCommand,
@@ -84,12 +89,20 @@ import {
   enqueueGatewayDiagnose,
   enqueueGatewayReportAgents,
   fetchAgentInvestigationContent,
+  launchAgentFactExtract,
+  launchAgentFactRefresh,
   launchAgentInvestigation,
+  launchAgentSelfCheck,
+  launchAgentWatchFlow,
   enqueueGatewayRestart,
   fetchGatewayControlCommand,
   fetchLatestGatewayDiagnose,
+  type CreateAdminCommandInput,
   type GatewayControlTarget,
+  type LaunchAgentFactExtractInput,
+  type LaunchAgentWatchFlowInput,
 } from "../api";
+import { isTerminalAdminCommandState } from "../components/commandsForm";
 import { isTerminalCommandState } from "../components/gatewayOps";
 
 /**
@@ -1279,6 +1292,131 @@ export function usePublishWparseRelease(repoName: string) {
       // 发布入口只**建计划**：新计划要立刻出现在「发布执行」页的待审批列表里。
       void queryClient.invalidateQueries({ queryKey: ["upgrade-plans"] });
       void queryClient.invalidateQueries({ queryKey: ["upgrade-plan"] });
+    },
+  });
+}
+
+// ── 指令（Command）资源：`/api/v1/admin/commands` ──
+//
+// 读列表不回落示例数据（`fetchAdminCommands` 直接走 `requestJson`）：这是机队正在执行的
+// 真实指令，假行会让人以为下过单。轮询口径与体检一致：
+//   · 还有未终态的指令（validated / queued / leased）→ 5s；
+//   · 全终态 → 15s 慢轮询（运维可能刚在别处下发了一条）。
+
+export function useAdminCommands(query: AdminCommandListQuery = {}) {
+  useAuthVersion();
+  const enabled = Boolean(getAdminApiToken());
+  const kind = query.kind ?? "";
+  const state = query.state ?? "";
+  const limit = query.limit ?? 0;
+  return useQuery({
+    queryKey: ["admin-commands", kind, state, limit],
+    queryFn: () =>
+      fetchAdminCommands({
+        kind: kind || undefined,
+        state: state || undefined,
+        limit: limit || undefined,
+      }),
+    enabled,
+    refetchInterval: (queryResult) => {
+      if (!enabled) return false;
+      const list = queryResult.state.data ?? [];
+      const active = list.some(
+        (command) => !isTerminalAdminCommandState(command.state),
+      );
+      return active ? 5_000 : 15_000;
+    },
+  });
+}
+
+export function useCreateAdminCommand() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateAdminCommandInput) => createAdminCommand(input),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+export function useDispatchAdminCommand() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { commandId: string; targetIds?: string[] }) =>
+      dispatchAdminCommand(input.commandId, input.targetIds),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+export function useCancelAdminCommand() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (commandId: string) => cancelAdminCommand(commandId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+// ── 迁出通道（自检 / 限时观测 / 事实抽取）的下发 ──
+
+export function useLaunchAgentSelfCheck() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      gatewayId: string;
+      agentId: string;
+      reason?: string;
+    }) => launchAgentSelfCheck(input.gatewayId, input.agentId, input.reason),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+export function useLaunchAgentWatchFlow() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      gatewayId: string;
+      agentId: string;
+      options: LaunchAgentWatchFlowInput;
+    }) =>
+      launchAgentWatchFlow(input.gatewayId, input.agentId, input.options),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+export function useLaunchAgentFactExtract() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      gatewayId: string;
+      agentId: string;
+      options: LaunchAgentFactExtractInput;
+    }) =>
+      launchAgentFactExtract(input.gatewayId, input.agentId, input.options),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+/** 发现快照立即重采（复用 `refresh_facts`）。 */
+export function useLaunchAgentFactRefresh() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      gatewayId: string;
+      agentId: string;
+      reason?: string;
+    }) => launchAgentFactRefresh(input.gatewayId, input.agentId, input.reason),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
     },
   });
 }

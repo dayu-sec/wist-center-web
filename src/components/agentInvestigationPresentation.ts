@@ -114,6 +114,15 @@ export function buildInvestigationLaunchInput(
     }
     const source = fields.source.trim();
     if (source) input.source = source;
+  } else if (topic === "weak-passwords") {
+    for (const [field, label, key] of [
+      [fields.limit, "上限条数", "limit"],
+      [fields.maxSeconds, "最长执行秒数", "maxSeconds"],
+    ] as const) {
+      const parsed = parseIntegerField(field, label);
+      if (parsed.error) return parsed;
+      if (parsed.value !== undefined) input[key] = parsed.value;
+    }
   }
   const trimmedReason = reason.trim();
   if (trimmedReason) input.reason = trimmedReason;

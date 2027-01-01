@@ -46,6 +46,7 @@
     "preview": "vite preview",
     "test:agent-investigation": "tsx tests/agent-investigation.test.ts",
     "test:agent-investigation-presentation": "tsx tests/agent-investigation-presentation.test.ts",
+    "test:commands": "tsx tests/commands-contract.test.ts",
     "test:open-api-health": "tsx tests/open-api-health.test.ts",
     "test:gateway-console-managed": "tsx tests/gateway-console-managed.test.ts"
   },

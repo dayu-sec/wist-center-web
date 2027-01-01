@@ -12,6 +12,7 @@ import {
   PageShell,
 } from "./ui";
 import { AgentDataManifestView } from "./AgentDataManifestView";
+import { AgentChannelPanel } from "./AgentChannelPanel";
 import { AgentInvestigationPanel } from "./AgentInvestigationPanel";
 import { GatewayHealthBadge } from "./GatewayHealthBadge";
 import { GatewayHistoryChart } from "./GatewayHistoryChart";
@@ -155,6 +156,19 @@ export function AgentDetailPage() {
                 gatewayId={gatewayId}
                 agentId={agent.agentId}
                 manifest={agent.dataManifest}
+              />
+            </div>
+          </section>
+
+          <section className={styles.section}>
+            <div className={styles.sectionHeader}>
+              <div className={styles.sectionTitle}>其它指令</div>
+              <div className={styles.sectionMeta}>自检 / 限时观测 / 事实抽取</div>
+            </div>
+            <div className={styles.card}>
+              <AgentChannelPanel
+                gatewayId={gatewayId}
+                agentId={agent.agentId}
               />
             </div>
           </section>

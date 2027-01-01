@@ -15,6 +15,7 @@ WistCenter 子系统的浏览器端 WEB 前端（Jumo `module<ui> InsightCenterW
 | `/gateways/:gatewayId` | 网关详情（状态 / 生命周期 / Agent / 手动升级脚本） | ViewGatewayStatus |
 | `/instance` | 网关管理（实例总览 + 创建） | CreateGatewayInstance / BindGatewayCustomer |
 | `/instance/:gatewayId` | 实例详情（接入材料 / 生命周期） | GetInitialConfig |
+| `/commands` | 指令（中心统一创建 / 显式下发 / 取消：体检、重启、立即上报、调查、自检、限时观测、事实抽取） | — |
 | `/packages` | 安装包管理（中心托管包列表 / 状态 / 组件快筛 / **兼容范围与检查结果**） | — |
 | `/packages/add` | 安装包录入（按组件录入镜像制品；提交后异步下载，任务状态可查） | — |
 | `/release` | 发布计划 | PublishWistAgentd / PublishWarpGateWay |

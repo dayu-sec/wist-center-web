@@ -255,6 +255,12 @@ export const INVESTIGATION_TOPICS = [
     hint: "采集链路自身是否健康",
     params: [],
   },
+  {
+    id: "weak-passwords",
+    label: "弱口令",
+    hint: "用随独立弱口令字典库下发的字典核对本机账号口令（仅本机比对，不回传哈希/明文）",
+    params: ["limit", "max_seconds"],
+  },
 ] as const;
 
 /** 证据视图：报告在证据库里到没到、能不能读。 */
@@ -3887,6 +3893,9 @@ export function buildInvestigationLaunchBody(
     if (input.limit !== undefined) body.limit = input.limit;
     const source = input.source?.trim();
     if (source) body.source = source;
+  } else if (input.topic === "weak-passwords") {
+    if (input.limit !== undefined) body.limit = input.limit;
+    if (input.maxSeconds !== undefined) body.max_seconds = input.maxSeconds;
   }
   const reason = input.reason?.trim();
   if (reason) body.reason = reason;
@@ -4481,4 +4490,361 @@ export async function updateLightSettings(
     body: JSON.stringify({ enabled, requested_by: requestedBy }),
   });
   return normalizeLightSettings(raw);
+}
+
+// ── 指令（Command）资源：`/api/v1/admin/commands` ──
+//
+// 契约见 `wist-design/doc/design/center/center-open-api.md` §6：
+//   - `create` 受理并冻结（写 `commands`；`dispatch_now=false` 时停在 `validated`，等显式下发）；
+//   - `dispatch` 把目标展开进 `gateway_commands` 队列（只接受 `validated`）；
+//   - `cancel` 只接受 `validated`（已入队的行没有撤回 API）；
+//   - `Idempotency-Key` 必填：同一个 key 同参数重试返回原指令，不同参数 409。
+//
+// **刻意不回落示例数据**：下发指令是写操作，失败必须冒出来（与体检 / 重启同一取舍）。
+
+/** 指令状态（`commands.state`）：`validated` 还没投递，其余见后端聚合状态机。 */
+export type AdminCommandState =
+  | "validated"
+  | "queued"
+  | "leased"
+  | "succeeded"
+  | "partial"
+  | "failed"
+  | "rejected"
+  | "cancelled"
+  | "expired"
+  | (string & {});
+
+export interface AdminCommandTargetView {
+  targetId: string;
+  targetCommandId: string;
+  state: string;
+  attempts: number;
+  resultStatus: number | null;
+  resultError: string | null;
+}
+
+export interface AdminCommandView {
+  commandId: string;
+  requestId: string;
+  kind: string;
+  state: AdminCommandState;
+  target: { targetType: string; ids: string[] };
+  payload: unknown;
+  reason: string | null;
+  requestedBy: string | null;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string | null;
+  dispatchedAt: string | null;
+  dispatchedBy: string | null;
+  cancelledAt: string | null;
+  lastError: string | null;
+  targets: AdminCommandTargetView[];
+}
+
+/** 单目标结果体（比列表视图多一个原始 `result_body`）。 */
+export interface AdminCommandTargetDetail extends AdminCommandTargetView {
+  resultBody: string | null;
+}
+
+export interface AdminCommandListQuery {
+  kind?: string;
+  state?: string;
+  limit?: number;
+}
+
+export interface CreateAdminCommandInput {
+  kind: string;
+  targetType: string;
+  targetIds: string[];
+  payload?: Record<string, unknown>;
+  reason?: string;
+  dispatchNow?: boolean;
+  expiresAt?: string;
+}
+
+function normalizeAdminCommandTarget(payload: any): AdminCommandTargetView {
+  return {
+    targetId: requiredString(
+      pick(payload, "target_id", "targetId"),
+      "command.target.targetId",
+    ),
+    targetCommandId: requiredString(
+      pick(payload, "target_command_id", "targetCommandId"),
+      "command.target.targetCommandId",
+    ),
+    state: requiredString(payload?.state, "command.target.state"),
+    attempts: typeof payload?.attempts === "number" ? payload.attempts : 0,
+    resultStatus: nullableNumber(payload, "result_status", "resultStatus"),
+    resultError: nullableString(payload, "result_error", "resultError"),
+  };
+}
+
+/** 指令视图归一（后端 snake_case；示例/未来直出 camelCase 也能读）。 */
+export function normalizeAdminCommand(payload: any): AdminCommandView {
+  const targetRaw = payload?.target ?? {};
+  const idsRaw = pick(targetRaw, "ids");
+  const targetsRaw = Array.isArray(payload?.targets) ? payload.targets : [];
+  return {
+    commandId: requiredString(
+      pick(payload, "command_id", "commandId"),
+      "command.commandId",
+    ),
+    requestId: optionalString(pick(payload, "request_id", "requestId")) ?? "",
+    kind: requiredString(payload?.kind, "command.kind"),
+    state: requiredString(payload?.state, "command.state"),
+    target: {
+      targetType:
+        optionalString(pick(targetRaw, "type", "target_type", "targetType")) ??
+        "gateway",
+      ids: Array.isArray(idsRaw)
+        ? idsRaw.filter(
+            (item: unknown): item is string => typeof item === "string",
+          )
+        : [],
+    },
+    payload: payload?.payload ?? {},
+    reason: nullableString(payload, "reason"),
+    requestedBy: nullableString(payload, "requested_by", "requestedBy"),
+    createdBy: optionalString(pick(payload, "created_by", "createdBy")) ?? "",
+    createdAt: requiredString(
+      pick(payload, "created_at", "createdAt"),
+      "command.createdAt",
+    ),
+    expiresAt: nullableString(payload, "expires_at", "expiresAt"),
+    dispatchedAt: nullableString(payload, "dispatched_at", "dispatchedAt"),
+    dispatchedBy: nullableString(payload, "dispatched_by", "dispatchedBy"),
+    cancelledAt: nullableString(payload, "cancelled_at", "cancelledAt"),
+    lastError: nullableString(payload, "last_error", "lastError"),
+    targets: targetsRaw.map(normalizeAdminCommandTarget),
+  };
+}
+
+/** 幂等键：同一个 key 同参数重试返回原指令（页面每次提交意图只生成一次）。 */
+export function newIdempotencyKey(): string {
+  const cryptoObj = (globalThis as { crypto?: { randomUUID?: () => string } })
+    .crypto;
+  if (cryptoObj && typeof cryptoObj.randomUUID === "function") {
+    return cryptoObj.randomUUID();
+  }
+  return `cmd-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** 指令列表（默认最近 20 条；`kind` / `state` 是可选的精确过滤）。 */
+export async function fetchAdminCommands(
+  query: AdminCommandListQuery = {},
+): Promise<AdminCommandView[]> {
+  const params = new URLSearchParams();
+  if (query.kind) params.set("kind", query.kind);
+  if (query.state) params.set("state", query.state);
+  if (query.limit) params.set("limit", String(query.limit));
+  const suffix = params.toString();
+  const raw = await requestJson<any>(
+    suffix ? `/api/v1/admin/commands?${suffix}` : "/api/v1/admin/commands",
+  );
+  const items = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.commands)
+      ? raw.commands
+      : [];
+  return items.map(normalizeAdminCommand);
+}
+
+/** 单条指令详情（含逐目标状态）。 */
+export async function fetchAdminCommand(
+  commandId: string,
+): Promise<AdminCommandView> {
+  const raw = await requestJson<any>(
+    `/api/v1/admin/commands/${encodeURIComponent(commandId)}`,
+  );
+  return normalizeAdminCommand(raw);
+}
+
+/** 创建一条指令（高危 kind 必须 `dispatchNow: false`，由 `dispatchAdminCommand` 显式下发）。 */
+export async function createAdminCommand(
+  input: CreateAdminCommandInput,
+): Promise<AdminCommandView> {
+  const body: Record<string, unknown> = {
+    kind: input.kind,
+    target: { type: input.targetType, ids: input.targetIds },
+  };
+  if (input.payload !== undefined) body.payload = input.payload;
+  const reason = input.reason?.trim();
+  if (reason) body.reason = reason;
+  if (input.dispatchNow !== undefined) body.dispatch_now = input.dispatchNow;
+  if (input.expiresAt) body.expires_at = input.expiresAt;
+  const raw = await requestJson<any>("/api/v1/admin/commands", {
+    method: "POST",
+    headers: { "Idempotency-Key": newIdempotencyKey() },
+    body: JSON.stringify(body),
+  });
+  return normalizeAdminCommand(raw);
+}
+
+/** 显式下发（只接受 `validated`；`targetIds` 只能在创建时冻结的集合内收窄）。 */
+export async function dispatchAdminCommand(
+  commandId: string,
+  targetIds?: string[],
+): Promise<AdminCommandView> {
+  const body: Record<string, unknown> = {};
+  if (targetIds && targetIds.length > 0) body.target_ids = targetIds;
+  const raw = await requestJson<any>(
+    `/api/v1/admin/commands/${encodeURIComponent(commandId)}/dispatch`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+  return normalizeAdminCommand(raw);
+}
+
+/** 取消一条**尚未下发**（`validated`）的指令。 */
+export async function cancelAdminCommand(
+  commandId: string,
+): Promise<AdminCommandView> {
+  const raw = await requestJson<any>(
+    `/api/v1/admin/commands/${encodeURIComponent(commandId)}/cancel`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+  return normalizeAdminCommand(raw);
+}
+
+/** 读单目标的原始回执体（诊断用：体检报告 / 调查任务 detail 等）。 */
+export async function fetchAdminCommandTarget(
+  commandId: string,
+  targetCommandId: string,
+): Promise<AdminCommandTargetDetail> {
+  const raw = await requestJson<any>(
+    `/api/v1/admin/commands/${encodeURIComponent(commandId)}/targets/${encodeURIComponent(targetCommandId)}`,
+  );
+  return {
+    ...normalizeAdminCommandTarget(raw),
+    resultBody: nullableString(raw, "result_body", "resultBody"),
+  };
+}
+
+// ── 迁出通道（自检 / 限时观测 / 事实抽取）的管理面下发入口 ──
+//
+// 三个端点的契约见 `wist-contracts::agent_channel` 与 `wist-center/src/api/agent_channels.rs`：
+// 路径段 `self-check` / `watch-flows` / `facts/extract`，请求体 `deny_unknown_fields`。
+
+export interface AgentChannelLaunchReceipt {
+  gatewayId: string;
+  agentId: string;
+  channel: string;
+  commandId: string;
+  state: string;
+  lastError: string | null;
+}
+
+async function postAgentChannel(
+  path: string,
+  body: Record<string, unknown>,
+): Promise<AgentChannelLaunchReceipt> {
+  const raw = await requestJson<any>(path, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return {
+    gatewayId: requiredString(
+      pick(raw, "gateway_id", "gatewayId"),
+      "channel.gatewayId",
+    ),
+    agentId: requiredString(
+      pick(raw, "agent_id", "agentId"),
+      "channel.agentId",
+    ),
+    channel: requiredString(raw?.channel, "channel.channel"),
+    commandId: requiredString(
+      pick(raw, "command_id", "commandId"),
+      "channel.commandId",
+    ),
+    state: requiredString(raw?.state, "channel.state"),
+    lastError: nullableString(raw, "last_error", "lastError"),
+  };
+}
+
+function agentChannelUrl(
+  gatewayId: string,
+  agentId: string,
+  segment: string,
+): string {
+  return `/api/v1/admin/gateways/${encodeURIComponent(gatewayId)}/agents/${encodeURIComponent(agentId)}/${segment}`;
+}
+
+/** 自检（`diagnose`）：只接受可选 `reason`。 */
+export async function launchAgentSelfCheck(
+  gatewayId: string,
+  agentId: string,
+  reason?: string,
+): Promise<AgentChannelLaunchReceipt> {
+  const body: Record<string, unknown> = {};
+  const trimmed = reason?.trim();
+  if (trimmed) body.reason = trimmed;
+  return postAgentChannel(
+    agentChannelUrl(gatewayId, agentId, "self-check"),
+    body,
+  );
+}
+
+export interface LaunchAgentWatchFlowInput {
+  durationSeconds?: number;
+  cidrs?: string[];
+  ports?: number[];
+  ifname?: string;
+  reason?: string;
+}
+
+/** 限时观测（`watch_flow`）。 */
+export async function launchAgentWatchFlow(
+  gatewayId: string,
+  agentId: string,
+  input: LaunchAgentWatchFlowInput,
+): Promise<AgentChannelLaunchReceipt> {
+  const body: Record<string, unknown> = {};
+  if (input.durationSeconds !== undefined) {
+    body.duration_seconds = input.durationSeconds;
+  }
+  if (input.cidrs && input.cidrs.length > 0) body.cidrs = input.cidrs;
+  if (input.ports && input.ports.length > 0) body.ports = input.ports;
+  if (input.ifname?.trim()) body.ifname = input.ifname.trim();
+  if (input.reason?.trim()) body.reason = input.reason.trim();
+  return postAgentChannel(
+    agentChannelUrl(gatewayId, agentId, "watch-flows"),
+    body,
+  );
+}
+
+export interface LaunchAgentFactExtractInput {
+  factKind: string;
+  maxEntries?: number;
+  reason?: string;
+}
+
+/** 事实抽取（`extract_fact`）。 */
+export async function launchAgentFactExtract(
+  gatewayId: string,
+  agentId: string,
+  input: LaunchAgentFactExtractInput,
+): Promise<AgentChannelLaunchReceipt> {
+  const body: Record<string, unknown> = { fact_kind: input.factKind };
+  if (input.maxEntries !== undefined) body.max_entries = input.maxEntries;
+  if (input.reason?.trim()) body.reason = input.reason.trim();
+  return postAgentChannel(
+    agentChannelUrl(gatewayId, agentId, "facts/extract"),
+    body,
+  );
+}
+
+/** 发现快照立即重采（`fact-refresh`）：让 Agent 重采事实并上送一帧 DSNAP。 */
+export async function launchAgentFactRefresh(
+  gatewayId: string,
+  agentId: string,
+  reason?: string,
+): Promise<AgentChannelLaunchReceipt> {
+  const body: Record<string, unknown> = {};
+  const trimmed = reason?.trim();
+  if (trimmed) body.reason = trimmed;
+  return postAgentChannel(
+    agentChannelUrl(gatewayId, agentId, "fact-refresh"),
+    body,
+  );
 }

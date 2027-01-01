@@ -135,6 +135,17 @@ assert(loginsBody.source === "10.0.0.0/24", "source 去空白");
 assert(!("top" in loginsBody), "logins 不得带 disk 参数");
 const loadBody = buildInvestigationLaunchBody({ topic: "load", top: 5 });
 assert(Object.keys(loadBody).join(",") === "topic", "无参数题面只发 topic");
+const weakPasswordsBody = buildInvestigationLaunchBody({
+  topic: "weak-passwords",
+  limit: 50,
+  maxSeconds: 30,
+  top: 5,
+});
+assert(
+  weakPasswordsBody.limit === 50 && weakPasswordsBody.max_seconds === 30,
+  "weak-passwords 参数要转 snake_case",
+);
+assert(!("top" in weakPasswordsBody), "weak-passwords 不得带 disk 参数");
 
 // 6) 暴露面：固定端口模式已删除，请求体只带 topic（端口由调查发现）。
 const exposureBody = buildInvestigationLaunchBody({
