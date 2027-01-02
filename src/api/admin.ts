@@ -4548,6 +4548,11 @@ export interface AdminCommandView {
   dispatchedBy: string | null;
   cancelledAt: string | null;
   lastError: string | null;
+  /**
+   * 暴露面调查在**派发**时自动签发的灯塔探测授权摘要（与 Agent 详情「调查」回执同口径）：
+   * `dispatch` 回执才有，列表 / 创建回执为 `null`（端点未签发或非暴露面调查）。
+   */
+  lightProbe: AgentLightProbeOutcome | null;
   targets: AdminCommandTargetView[];
 }
 
@@ -4625,6 +4630,9 @@ export function normalizeAdminCommand(payload: any): AdminCommandView {
     dispatchedBy: nullableString(payload, "dispatched_by", "dispatchedBy"),
     cancelledAt: nullableString(payload, "cancelled_at", "cancelledAt"),
     lastError: nullableString(payload, "last_error", "lastError"),
+    lightProbe: normalizeAgentLightProbe(
+      pick(payload, "light_probe", "lightProbe"),
+    ),
     targets: targetsRaw.map(normalizeAdminCommandTarget),
   };
 }

@@ -126,6 +126,39 @@
   justify-content: space-between;
 }
 
+/* 暴露面调查派发回执里带回来的灯塔探测授权摘要（与 Agent 详情「调查」同口径）。 */
+.probeList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.probeNotice,
+.probeMuted {
+  overflow-wrap: anywhere;
+}
+
+.probeNotice {
+  color: var(--text-2);
+}
+
+.probeMuted {
+  color: var(--warn);
+}
+
+.probeLink {
+  margin-left: 4px;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.probeLink:hover {
+  text-decoration: underline;
+}
+
 .createPanel {
   display: flex;
   flex-direction: column;

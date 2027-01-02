@@ -7,6 +7,7 @@ import {
   INVESTIGATION_TOPICS,
   type AdminCommandTargetView,
   type AdminCommandView,
+  type AgentLightProbeOutcome,
 } from "../api";
 import {
   useAdminCommands,
@@ -45,6 +46,7 @@ import {
 } from "./ui";
 import {
   investigationParamFields,
+  lightProbeSummary,
   topicAvailability,
   topicLabel,
 } from "./agentInvestigationPresentation";
@@ -180,6 +182,10 @@ export function CommandsPage() {
   });
   const [createError, setCreateError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // 暴露面调查派发时自动签发的灯塔探测授权摘要（与 Agent 详情「调查」回执同口径）。
+  const [probeViews, setProbeViews] = useState<
+    { commandId: string; lightProbe: AgentLightProbeOutcome }[]
+  >([]);
   const [expanded, setExpanded] = useState<string | null>(null);
   // 批量提交前的准备阶段（读各网关 Agent 清单）： mutation 的 isPending 还没置位，
   // 不盖住的话用户双击会重复下发一整批。
@@ -306,6 +312,7 @@ export function CommandsPage() {
     if (allAgentsMode) {
       setCreateError(null);
       setNotice(null);
+      setProbeViews([]);
       if (!multiGatewayBatch) {
         const targetError = validateAllAgentsTarget(targetIds);
         if (targetError) {
@@ -490,6 +497,7 @@ export function CommandsPage() {
     );
     setCreateError(null);
     setNotice(null);
+    setProbeViews([]);
     if (investigateTopic) {
       if (investigateTopic === "exposure" && targetIds.length !== 1) {
         setCreateError(
@@ -547,6 +555,11 @@ export function CommandsPage() {
               ? `已创建并下发（${command.commandId}），状态会随网关回执更新。`
               : `已创建（${command.commandId}），待显式下发 —— 在下面列表里点「立即下发」。`,
           );
+          setProbeViews(
+            command.lightProbe
+              ? [{ commandId: command.commandId, lightProbe: command.lightProbe }]
+              : [],
+          );
           setCreateForm((current) => ({
             ...current,
             reason: "",
@@ -562,6 +575,7 @@ export function CommandsPage() {
     const { commandIds, kindLabel } = pendingBatch;
     setCreateError(null);
     setNotice(null);
+    setProbeViews([]);
     try {
       const result = await dispatchBatch.mutateAsync(commandIds);
       if (result.dispatched.length > 0) {
@@ -569,6 +583,7 @@ export function CommandsPage() {
           `已下发 ${result.dispatched.length} 条「${kindLabel}」指令，状态会随网关回执更新。`,
         );
       }
+      setProbeViews(result.probes);
       if (result.failed.length > 0) {
         setCreateError(
           `以下指令下发失败（仍为待下发，可在下方列表里逐条点「立即下发」）：${result.failed
@@ -1034,6 +1049,28 @@ export function CommandsPage() {
         ) : null}
 
         {notice ? <div className={styles.notice}>{notice}</div> : null}
+        {probeViews.length > 0 ? (
+          <div className={styles.probeList}>
+            {probeViews.map(({ commandId, lightProbe }) => (
+              <div
+                key={commandId}
+                className={
+                  lightProbe.queued ? styles.probeNotice : styles.probeMuted
+                }
+              >
+                <code>{commandId}</code>：{lightProbeSummary(lightProbe)}
+                {lightProbe.queued ? (
+                  <Link
+                    className={styles.probeLink}
+                    to="/light-authorizations"
+                  >
+                    查看探测授权 →
+                  </Link>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
         {pendingBatch ? (
           <div className={`${styles.notice} ${styles.batchConfirm}`}>
             <span>
@@ -1089,11 +1126,23 @@ export function CommandsPage() {
               }
               onDispatch={() => {
                 setNotice(null);
+                setProbeViews([]);
                 dispatch.mutate(
                   { commandId: command.commandId },
                   {
-                    onSuccess: () =>
-                      setNotice(`已下发（${command.commandId}）。`),
+                    onSuccess: (updated) => {
+                      setNotice(`已下发（${command.commandId}）。`);
+                      setProbeViews(
+                        updated.lightProbe
+                          ? [
+                              {
+                                commandId: command.commandId,
+                                lightProbe: updated.lightProbe,
+                              },
+                            ]
+                          : [],
+                      );
+                    },
                   },
                 );
               }}

@@ -69,6 +69,7 @@ import {
   updateLightSettings,
   type AdminCommandListQuery,
   type AdminJobQuery,
+  type AgentLightProbeOutcome,
   type BindGatewayCustomerCommand,
   type CreateGatewayInstanceCommand,
   type CreateUpgradePlanCommand,
@@ -1548,6 +1549,8 @@ export function useLaunchAgentBatchCommands() {
 export interface AdminCommandBatchDispatchResult {
   dispatched: string[];
   failed: { commandId: string; error: unknown }[];
+  /** 逐条派发回执里带回来的灯塔探测授权摘要（仅暴露面调查会有）。 */
+  probes: { commandId: string; lightProbe: AgentLightProbeOutcome }[];
 }
 
 /** 对一批已创建（待下发）的指令逐条显式下发；单条失败不打断其余。 */
@@ -1559,15 +1562,19 @@ export function useDispatchAdminCommandsBatch() {
     ): Promise<AdminCommandBatchDispatchResult> => {
       const dispatched: string[] = [];
       const failed: { commandId: string; error: unknown }[] = [];
+      const probes: AdminCommandBatchDispatchResult["probes"] = [];
       for (const commandId of commandIds) {
         try {
-          await dispatchAdminCommand(commandId);
+          const command = await dispatchAdminCommand(commandId);
           dispatched.push(commandId);
+          if (command.lightProbe) {
+            probes.push({ commandId, lightProbe: command.lightProbe });
+          }
         } catch (error) {
           failed.push({ commandId, error });
         }
       }
-      return { dispatched, failed };
+      return { dispatched, failed, probes };
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });

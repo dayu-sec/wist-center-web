@@ -621,6 +621,7 @@ assert(
 assert(created.targets[0].attempts === 0, "attempts 默认值");
 assert(created.expiresAt === "2027-01-02T00:00:00Z", "expires_at → expiresAt");
 assert(created.lastError === null, "last_error 缺失 → null");
+assert(created.lightProbe === null, "无 light_probe 的回执归一为 null");
 
 // 列表：kind / state 过滤转 query，缺省不带。
 recorded = [];
@@ -649,6 +650,59 @@ assert(
   `dispatch 路径 / 方法不对：${recorded[0].url} ${recorded[0].method}`,
 );
 assert(dispatched.state === "queued", "dispatch 回执归一");
+
+// 暴露面调查派发回执带 light_probe 摘要（与 Agent 详情「调查」同口径）。
+recorded = [];
+responder = () =>
+  Response.json({
+    ...commandFixture,
+    state: "queued",
+    light_probe: {
+      queued: true,
+      mode: "existing_listener",
+      ports_source: "discovered",
+      targets: [],
+      lighthouses: [
+        {
+          lighthouse_id: "internet",
+          vantage_id: "internet",
+          kind: "internet",
+          probe_id: "prb-1",
+          endpoint: "https://internet.example.test",
+        },
+      ],
+      expires_at: "2027-01-02T01:00:00Z",
+    },
+  });
+const dispatchedWithProbe = await api.dispatchAdminCommand("cmd-1");
+const probe = dispatchedWithProbe.lightProbe;
+assert(probe !== null, "dispatch 回执里的 light_probe 要归一出来");
+assert(probe.queued === true, "light_probe.queued");
+assert(probe.portsSource === "discovered", "light_probe.ports_source");
+assert(
+  probe.lighthouses?.[0]?.lighthouseId === "internet",
+  "light_probe.lighthouses[].lighthouse_id",
+);
+assert(
+  probe.expiresAt === "2027-01-02T01:00:00Z",
+  "light_probe.expires_at → expiresAt",
+);
+
+// 没签发（queued=false）时要带跳因，不能只说“无授权”。
+recorded = [];
+responder = () =>
+  Response.json({
+    ...commandFixture,
+    state: "queued",
+    light_probe: { queued: false, reason: "no_customer_binding" },
+  });
+const dispatchedSkipped = await api.dispatchAdminCommand("cmd-1");
+const skipped = dispatchedSkipped.lightProbe;
+assert(skipped !== null, "跳因回执也要归一");
+assert(
+  skipped.queued === false && skipped.reason === "no_customer_binding",
+  "light_probe 跳因",
+);
 recorded = [];
 responder = () => Response.json({ ...commandFixture, state: "cancelled" });
 const cancelled = await api.cancelAdminCommand("cmd-1");
