@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -80,6 +80,46 @@ const MULTI_GATEWAY_SCOPE_OPTIONS = [
   { value: "all", label: "所选网关全体 Agent（批量）" },
 ];
 
+/** 批量待下发确认条存在 sessionStorage：刷新页面也不丢「确认下发」按钮。 */
+const PENDING_BATCH_STORAGE_KEY = "wist-center-web.commands.pendingBatch";
+
+type PendingBatch = { kindLabel: string; commandIds: string[] };
+
+function loadPendingBatch(): PendingBatch | null {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_BATCH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      kindLabel?: unknown;
+      commandIds?: unknown;
+    };
+    if (typeof parsed.kindLabel !== "string") return null;
+    if (!Array.isArray(parsed.commandIds)) return null;
+    const commandIds = parsed.commandIds.filter(
+      (item): item is string => typeof item === "string",
+    );
+    if (commandIds.length === 0) return null;
+    return { kindLabel: parsed.kindLabel, commandIds };
+  } catch {
+    return null;
+  }
+}
+
+function savePendingBatch(value: PendingBatch | null) {
+  try {
+    if (value) {
+      window.sessionStorage.setItem(
+        PENDING_BATCH_STORAGE_KEY,
+        JSON.stringify(value),
+      );
+    } else {
+      window.sessionStorage.removeItem(PENDING_BATCH_STORAGE_KEY);
+    }
+  } catch {
+    // 存储不可用不影响页面（只是刷新后要重新勾）。
+  }
+}
+
 /** 批量预览里最多列多少项（其余用「等」）。 */
 const BATCH_PREVIEW_LIMIT = 8;
 
@@ -144,10 +184,12 @@ export function CommandsPage() {
   // 不盖住的话用户双击会重复下发一整批。
   const [preparing, setPreparing] = useState(false);
   // 批量创建完的待下发指令：用户在页面上二次确认后才逐条下发。
-  const [pendingBatch, setPendingBatch] = useState<{
-    kindLabel: string;
-    commandIds: string[];
-  } | null>(null);
+  const [pendingBatch, setPendingBatch] = useState<PendingBatch | null>(() =>
+    loadPendingBatch(),
+  );
+  useEffect(() => {
+    savePendingBatch(pendingBatch);
+  }, [pendingBatch]);
 
   // 状态与结果互斥，后端只接一个 `state`：选了一边就把另一边清掉。
   const stateFilter = phaseFilter || resultFilter;
@@ -633,35 +675,6 @@ export function CommandsPage() {
           </button>
         </div>
 
-        {notice ? <div className={styles.notice}>{notice}</div> : null}
-        {pendingBatch ? (
-          <div className={`${styles.notice} ${styles.batchConfirm}`}>
-            <span>
-              已为 {pendingBatch.commandIds.length} 台 Agent 创建「{pendingBatch.kindLabel}」指令（待下发）；确认无误后点右侧「确认下发」逐条下发。
-            </span>
-            <button
-              type="button"
-              className={styles.primaryButton}
-              disabled={dispatchBatch.isPending}
-              onClick={() => {
-                void confirmBatchDispatch();
-              }}
-            >
-              {dispatchBatch.isPending
-                ? "下发中…"
-                : `确认下发（${pendingBatch.commandIds.length} 条）`}
-            </button>
-            <button
-              type="button"
-              className={styles.targetChip}
-              disabled={dispatchBatch.isPending}
-              onClick={() => setPendingBatch(null)}
-            >
-              暂不下发
-            </button>
-          </div>
-        ) : null}
-
         {showCreate ? (
           <div className={styles.createPanel}>
             <div className={styles.createHead}>
@@ -1010,6 +1023,35 @@ export function CommandsPage() {
                 创建失败：{describeAdminCommandError(create.error)}
               </ErrorBanner>
             ) : null}
+          </div>
+        ) : null}
+
+        {notice ? <div className={styles.notice}>{notice}</div> : null}
+        {pendingBatch ? (
+          <div className={`${styles.notice} ${styles.batchConfirm}`}>
+            <span>
+              已为 {pendingBatch.commandIds.length} 台 Agent 创建「{pendingBatch.kindLabel}」指令（待下发）；确认无误后点右侧「确认下发」逐条下发。
+            </span>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              disabled={dispatchBatch.isPending}
+              onClick={() => {
+                void confirmBatchDispatch();
+              }}
+            >
+              {dispatchBatch.isPending
+                ? "下发中…"
+                : `确认下发（${pendingBatch.commandIds.length} 条）`}
+            </button>
+            <button
+              type="button"
+              className={styles.targetChip}
+              disabled={dispatchBatch.isPending}
+              onClick={() => setPendingBatch(null)}
+            >
+              暂不下发
+            </button>
           </div>
         ) : null}
 
