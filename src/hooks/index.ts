@@ -1486,6 +1486,8 @@ export function useLaunchFactRefreshForAgents() {
 export interface AgentBatchCommandFailure {
   gatewayId: string;
   agentId: string;
+  /** 创建成功但自动下发失败时带上指令号（方便去列表手动下发）。 */
+  commandId?: string;
   error: unknown;
 }
 
@@ -1497,7 +1499,7 @@ export interface AgentBatchCommandResult {
 }
 
 /**
- * Agent 调查 / Agent 自检的「全体 Agent」批量下发（可跨多个网关）：
+ * 需要 `agent_id` 的 Agent 指令（调查 / 自检 / 限时观测 / 事实抽取）的全 Gateway 批量：
  * 每个 `(网关, Agent)` 一条指令。
  *
  * 高危 kind 后端要求先建（`dispatch_now=false`）再显式下发；批量模式选中即确认，
@@ -1535,11 +1537,22 @@ export function useLaunchAgentBatchCommands() {
             reason: request.reason,
             dispatchNow: request.dispatch_now,
           });
-          created.push({ gatewayId, agentId, commandId: command.commandId });
           if (!request.dispatch_now) {
-            await dispatchAdminCommand(command.commandId);
+            try {
+              await dispatchAdminCommand(command.commandId);
+            } catch (err) {
+              // 指令已建（validated）但自动下发失败：不能算成功，也不丢指令号。
+              failed.push({
+                gatewayId,
+                agentId,
+                commandId: command.commandId,
+                error: err,
+              });
+              continue;
+            }
             dispatched += 1;
           }
+          created.push({ gatewayId, agentId, commandId: command.commandId });
         } catch (err) {
           failed.push({ gatewayId, agentId, error: err });
         }
@@ -1549,5 +1562,23 @@ export function useLaunchAgentBatchCommands() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
     },
+  });
+}
+
+/**
+ * 多网关 Agent 清单（带 `source`）：供批量下发预览用。
+ *
+ * 不能用 `useGatewayAgentsForAll`：它只透传示例回落的 `data`，预览会把假 Agent 当真。
+ */
+export function useGatewayAgentsDetailed(gatewayIds: string[]) {
+  useAuthVersion();
+  const hasAdminToken = Boolean(getAdminApiToken());
+  return useQueries({
+    queries: gatewayIds.map((gatewayId) => ({
+      queryKey: ["gateway-agents-detailed", gatewayId],
+      queryFn: () => fetchGatewayAgents(gatewayId),
+      refetchInterval: hasAdminToken ? 15_000 : false,
+      enabled: hasAdminToken && Boolean(gatewayId),
+    })),
   });
 }

@@ -466,7 +466,7 @@ export function buildFactRefreshFanOutRequests(
 /**
  * 「全体 Agent」批量展开（可跨多个网关）：每个 `(网关, Agent)` 一条。
  *
- * 用于 Agent 调查 / Agent 自检这类需要 `agent_id` 的高危指令；
+ * 用于需要 `agent_id` 的高危指令（调查 / 自检 / 限时观测 / 事实抽取）；
  * 参数错误（如调查题面参数非法）直接返回 `error`，不拿 422 试运气。
  */
 export function buildAgentBatchRequests(
