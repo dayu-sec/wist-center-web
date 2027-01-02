@@ -822,5 +822,10 @@ assert(
     commandsPage.includes("全选"),
   "指令页必须接上全 Gateway 批量（调查 / 自检）与网关全选",
 );
+assert(
+  commandsPage.includes("确认下发") &&
+    commandsPage.includes("useDispatchAdminCommandsBatch"),
+  "批量高危指令必须二次确认后才下发（先建待下发，点「确认下发」）",
+);
 
 console.log("commands contract: ok");

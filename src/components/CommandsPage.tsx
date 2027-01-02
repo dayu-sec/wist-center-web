@@ -13,6 +13,7 @@ import {
   useCancelAdminCommand,
   useCreateAdminCommand,
   useDispatchAdminCommand,
+  useDispatchAdminCommandsBatch,
   useGatewayAgentsDetailed,
   useGatewayStatusView,
   useLaunchAgentBatchCommands,
@@ -138,6 +139,11 @@ export function CommandsPage() {
   // 批量提交前的准备阶段（读各网关 Agent 清单）： mutation 的 isPending 还没置位，
   // 不盖住的话用户双击会重复下发一整批。
   const [preparing, setPreparing] = useState(false);
+  // 批量创建完的待下发指令：用户在页面上二次确认后才逐条下发。
+  const [pendingBatch, setPendingBatch] = useState<{
+    kindLabel: string;
+    commandIds: string[];
+  } | null>(null);
 
   // 状态与结果互斥，后端只接一个 `state`：选了一边就把另一边清掉。
   const stateFilter = phaseFilter || resultFilter;
@@ -155,6 +161,7 @@ export function CommandsPage() {
   const { create, dispatch, cancel } = useCommandsActions();
   const factRefreshAll = useLaunchFactRefreshForAgents();
   const agentBatch = useLaunchAgentBatchCommands();
+  const dispatchBatch = useDispatchAdminCommandsBatch();
 
   const spec = findAdminCommandKind(createForm.kind);
   const setFormField = (key: keyof CommandFormFields, value: string) => {
@@ -209,7 +216,8 @@ export function CommandsPage() {
     preparing ||
     create.isPending ||
     factRefreshAll.isPending ||
-    agentBatch.isPending;
+    agentBatch.isPending ||
+    dispatchBatch.isPending;
   const setTargets = (ids: string[]) => {
     setCreateForm((current) => ({
       ...current,
@@ -333,6 +341,7 @@ export function CommandsPage() {
         return;
       }
       const kindLabel = adminCommandKindLabel(createForm.kind);
+      setPendingBatch(null);
       try {
         const result = await agentBatch.mutateAsync({
           kind: createForm.kind,
@@ -342,27 +351,24 @@ export function CommandsPage() {
           dispatchNow: createForm.dispatchNow,
         });
         if (result.created.length > 0) {
-          setNotice(
-            result.dispatched > 0
-              ? `已为 ${result.created.length} 台 Agent 创建并下发「${kindLabel}」指令（每台一条），状态会随网关回执更新。`
-              : `已为 ${result.created.length} 台 Agent 创建「${kindLabel}」指令（每台一条），状态会随网关回执更新。`,
-          );
+          setPendingBatch({
+            kindLabel,
+            commandIds: result.created.map((item) => item.commandId),
+          });
         }
         if (result.failed.length > 0) {
           setCreateError(
-            `以下 Agent 下发失败：${result.failed
+            `以下 Agent 创建失败：${result.failed
               .map(
                 (item) =>
-                  `${item.gatewayId}/${item.agentId}（${
-                    item.commandId ? `已创建 ${item.commandId} 但下发失败：` : ""
-                  }${describeAdminCommandError(item.error)}）`,
+                  `${item.gatewayId}/${item.agentId}（${describeAdminCommandError(item.error)}）`,
               )
               .join("；")}`,
           );
         }
         setCreateForm((current) => ({ ...current, reason: "" }));
       } catch (error) {
-        setCreateError(`批量下发失败：${describeAdminCommandError(error)}`);
+        setCreateError(`批量创建失败：${describeAdminCommandError(error)}`);
       } finally {
         setPreparing(false);
       }
@@ -405,6 +411,34 @@ export function CommandsPage() {
         },
       },
     );
+  };
+
+  const confirmBatchDispatch = async () => {
+    if (!pendingBatch || dispatchBatch.isPending) return;
+    const { commandIds, kindLabel } = pendingBatch;
+    setCreateError(null);
+    setNotice(null);
+    try {
+      const result = await dispatchBatch.mutateAsync(commandIds);
+      if (result.dispatched.length > 0) {
+        setNotice(
+          `已下发 ${result.dispatched.length} 条「${kindLabel}」指令，状态会随网关回执更新。`,
+        );
+      }
+      if (result.failed.length > 0) {
+        setCreateError(
+          `以下指令下发失败（仍为待下发，可在下方列表里逐条点「立即下发」）：${result.failed
+            .map(
+              (item) =>
+                `${item.commandId}（${describeAdminCommandError(item.error)}）`,
+            )
+            .join("；")}`,
+        );
+      }
+      setPendingBatch(null);
+    } catch (error) {
+      setCreateError(`批量下发失败：${describeAdminCommandError(error)}`);
+    }
   };
 
   return (
@@ -505,6 +539,33 @@ export function CommandsPage() {
         </div>
 
         {notice ? <div className={styles.notice}>{notice}</div> : null}
+        {pendingBatch ? (
+          <div className={`${styles.notice} ${styles.batchConfirm}`}>
+            <span>
+              已为 {pendingBatch.commandIds.length} 台 Agent 创建「{pendingBatch.kindLabel}」指令（待下发）；确认无误后点右侧「确认下发」逐条下发。
+            </span>
+            <button
+              type="button"
+              className={styles.primaryButton}
+              disabled={dispatchBatch.isPending}
+              onClick={() => {
+                void confirmBatchDispatch();
+              }}
+            >
+              {dispatchBatch.isPending
+                ? "下发中…"
+                : `确认下发（${pendingBatch.commandIds.length} 条）`}
+            </button>
+            <button
+              type="button"
+              className={styles.targetChip}
+              disabled={dispatchBatch.isPending}
+              onClick={() => setPendingBatch(null)}
+            >
+              暂不下发
+            </button>
+          </div>
+        ) : null}
 
         {showCreate ? (
           <div className={styles.createPanel}>
@@ -802,13 +863,11 @@ export function CommandsPage() {
             </div>
 
             <div className={styles.createFoot}>
-              {spec?.requiresExplicitDispatch && !(allAgentsMode && multiGatewayBatch) ? (
+              {spec?.requiresExplicitDispatch ? (
                 <span className={styles.twoStepHint}>
-                  这类指令是两步：先创建（待下发），确认无误后在列表里点「立即下发」。
-                </span>
-              ) : spec?.requiresExplicitDispatch ? (
-                <span className={styles.twoStepHint}>
-                  批量模式：为每台 Agent 各建一条指令，并在创建后立即逐条下发。
+                  {allAgentsMode && multiGatewayBatch
+                    ? "批量模式：先为每台 Agent 各建一条（待下发），确认无误后点「确认下发」逐条下发。"
+                    : "这类指令是两步：先创建（待下发），确认无误后在列表里点「立即下发」。"}
                 </span>
               ) : (
                 <label className={styles.checkbox}>
@@ -837,7 +896,7 @@ export function CommandsPage() {
                 {submitting
                   ? "提交中…"
                   : allAgentsMode && multiGatewayBatch
-                    ? "批量创建并下发"
+                    ? "批量创建指令"
                     : "创建指令"}
               </button>
             </div>

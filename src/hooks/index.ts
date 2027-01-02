@@ -1486,24 +1486,20 @@ export function useLaunchFactRefreshForAgents() {
 export interface AgentBatchCommandFailure {
   gatewayId: string;
   agentId: string;
-  /** 创建成功但自动下发失败时带上指令号（方便去列表手动下发）。 */
-  commandId?: string;
   error: unknown;
 }
 
 export interface AgentBatchCommandResult {
   created: { gatewayId: string; agentId: string; commandId: string }[];
   failed: AgentBatchCommandFailure[];
-  /** 高危 kind 创建后紧接着显式下发的条数。 */
-  dispatched: number;
 }
 
 /**
  * 需要 `agent_id` 的 Agent 指令（调查 / 自检 / 限时观测 / 事实抽取）的全 Gateway 批量：
  * 每个 `(网关, Agent)` 一条指令。
  *
- * 高危 kind 后端要求先建（`dispatch_now=false`）再显式下发；批量模式选中即确认，
- * 因此建完立即逐条 `dispatch` —— 仍按后端的“先建后显式下发”两步 API 走。
+ * 只建不下发（高危 kind 后端强制 `dispatch_now=false`）；下发由用户在页面上确认后
+ * 再调 `useDispatchAdminCommandsBatch`，保持“先建待下发 → 显式下发”两步语义。
  */
 export function useLaunchAgentBatchCommands() {
   const queryClient = useQueryClient();
@@ -1524,7 +1520,6 @@ export function useLaunchAgentBatchCommands() {
       if (error) throw new Error(error);
       const created: AgentBatchCommandResult["created"] = [];
       const failed: AgentBatchCommandFailure[] = [];
-      let dispatched = 0;
       for (const request of requests) {
         const agentId = String(request.payload.agent_id ?? "");
         const gatewayId = request.target.ids[0] ?? "";
@@ -1537,27 +1532,42 @@ export function useLaunchAgentBatchCommands() {
             reason: request.reason,
             dispatchNow: request.dispatch_now,
           });
-          if (!request.dispatch_now) {
-            try {
-              await dispatchAdminCommand(command.commandId);
-            } catch (err) {
-              // 指令已建（validated）但自动下发失败：不能算成功，也不丢指令号。
-              failed.push({
-                gatewayId,
-                agentId,
-                commandId: command.commandId,
-                error: err,
-              });
-              continue;
-            }
-            dispatched += 1;
-          }
           created.push({ gatewayId, agentId, commandId: command.commandId });
         } catch (err) {
           failed.push({ gatewayId, agentId, error: err });
         }
       }
-      return { created, failed, dispatched };
+      return { created, failed };
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+export interface AdminCommandBatchDispatchResult {
+  dispatched: string[];
+  failed: { commandId: string; error: unknown }[];
+}
+
+/** 对一批已创建（待下发）的指令逐条显式下发；单条失败不打断其余。 */
+export function useDispatchAdminCommandsBatch() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (
+      commandIds: string[],
+    ): Promise<AdminCommandBatchDispatchResult> => {
+      const dispatched: string[] = [];
+      const failed: { commandId: string; error: unknown }[] = [];
+      for (const commandId of commandIds) {
+        try {
+          await dispatchAdminCommand(commandId);
+          dispatched.push(commandId);
+        } catch (error) {
+          failed.push({ commandId, error });
+        }
+      }
+      return { dispatched, failed };
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
