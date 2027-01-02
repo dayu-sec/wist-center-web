@@ -57,6 +57,7 @@ const {
   adminCommandTargetStateLabel,
   adminCommandTargetStateTone,
   buildAdminCommandPayload,
+  buildAgentBatchRequests,
   buildCreateCommandRequest,
   buildFactRefreshFanOutRequests,
   findAdminCommandKind,
@@ -366,17 +367,26 @@ assert(
   "目标 id 去重保序",
 );
 
-// 3.8b 「该网关全体 Agent」：只有 fact-refresh 声明支持，且只接单个网关。
+// 3.8b 「全体 Agent」批量：
+//   · 发现快照（立即重采）：只支持单网关（multiGatewayBatch 不得为 true）；
+//   · Agent 调查 / Agent 自检：可跨所选多个网关（multiGatewayBatch = true）；
+//   · 限时观测 / 事实抽取：不支持全体 Agent。
 assert(
   findAdminCommandKind("gateway.agent-fact-refresh")?.supportsAllAgents === true,
   "发现快照（立即重采）必须支持「该网关全体 Agent」",
 );
-for (const kind of [
-  "gateway.agent-investigate",
-  "gateway.agent-self-check",
-  "gateway.agent-watch-flow",
-  "gateway.agent-fact-extract",
-]) {
+assert(
+  findAdminCommandKind("gateway.agent-fact-refresh")?.multiGatewayBatch !== true,
+  "发现快照只能单网关全体，不能跨多个网关",
+);
+for (const kind of ["gateway.agent-investigate", "gateway.agent-self-check"]) {
+  assert(
+    findAdminCommandKind(kind)?.supportsAllAgents === true &&
+      findAdminCommandKind(kind)?.multiGatewayBatch === true,
+    `${kind} 必须支持全 Gateway 批量（所选网关全体 Agent）`,
+  );
+}
+for (const kind of ["gateway.agent-watch-flow", "gateway.agent-fact-extract"]) {
   assert(
     findAdminCommandKind(kind)?.supportsAllAgents !== true,
     `${kind} 不应声明支持全体 Agent`,
@@ -424,6 +434,56 @@ assert(
   fanOutPending[0].dispatch_now === false,
   "全体展开也尊重「创建后立即下发」开关",
 );
+
+// 3.8c 全 Gateway 批量（调查 / 自检）：每个 (网关, Agent) 一条。
+const batchTargets = [
+  { gatewayId: "gw-1", agentId: "agent-1" },
+  { gatewayId: "gw-1", agentId: "agent-2" },
+  { gatewayId: "gw-2", agentId: "agent-3" },
+];
+const selfCheckBatch = buildAgentBatchRequests(
+  "gateway.agent-self-check",
+  batchTargets,
+  { ...EMPTY_COMMAND_FORM, agentId: "  " },
+  { reason: " 全量自检 ", dispatchNow: true },
+);
+assert(selfCheckBatch.error === undefined, "自检批量不应报错");
+assert(selfCheckBatch.requests.length === 3, "每台 Agent 一条（共 3 条）");
+assert(
+  selfCheckBatch.requests[2].target.ids.join(",") === "gw-2" &&
+    JSON.stringify(selfCheckBatch.requests[2].payload) ===
+      JSON.stringify({ agent_id: "agent-3" }),
+  `自检批量目标与 payload 不对：${JSON.stringify(selfCheckBatch.requests[2])}`,
+);
+assert(
+  selfCheckBatch.requests.every(
+    (request) =>
+      request.dispatch_now === false && request.reason === "全量自检",
+  ),
+  "高危 kind：批量也按后端要求先建（dispatch_now=false），reason 去空白",
+);
+const investigateBatch = buildAgentBatchRequests(
+  "gateway.agent-investigate",
+  batchTargets.slice(0, 2),
+  { ...EMPTY_COMMAND_FORM, agentId: "", topic: "weak-passwords", limit: "50" },
+  { reason: "批量取证" },
+);
+assert(investigateBatch.error === undefined, "调查批量不应报错");
+assert(
+  investigateBatch.requests.length === 2 &&
+    investigateBatch.requests[0].payload.topic === "weak-passwords" &&
+    investigateBatch.requests[0].payload.limit === 50 &&
+    investigateBatch.requests[0].payload.agent_id === "agent-1" &&
+    investigateBatch.requests[1].payload.agent_id === "agent-2",
+  `调查批量 payload 不对：${JSON.stringify(investigateBatch.requests)}`,
+);
+const badBatch = buildAgentBatchRequests(
+  "gateway.agent-investigate",
+  batchTargets,
+  { ...EMPTY_COMMAND_FORM, agentId: "", topic: "nope" },
+);
+assert(badBatch.error !== undefined, "题面非法时整批不构造请求");
+assert(badBatch.requests.length === 0, "题面非法时请求列表为空");
 
 // 3.9 创建请求体：高危 kind 永远 dispatch_now=false。
 const highRisk = buildCreateCommandRequest(
@@ -710,6 +770,12 @@ assert(
   commandsPage.includes("该网关全体 Agent") &&
     commandsPage.includes("useLaunchFactRefreshForAgents"),
   "指令页必须接上「该网关全体 Agent」的发现快照入口",
+);
+assert(
+  commandsPage.includes("所选网关全体 Agent（批量）") &&
+    commandsPage.includes("useLaunchAgentBatchCommands") &&
+    commandsPage.includes("全选"),
+  "指令页必须接上全 Gateway 批量（调查 / 自检）与网关全选",
 );
 
 console.log("commands contract: ok");

@@ -13,8 +13,9 @@ import {
   useCancelAdminCommand,
   useCreateAdminCommand,
   useDispatchAdminCommand,
-  useGatewayAgents,
+  useGatewayAgentsForAll,
   useGatewayStatusView,
+  useLaunchAgentBatchCommands,
   useLaunchFactRefreshForAgents,
 } from "../hooks";
 import {
@@ -64,11 +65,29 @@ const RESULT_FILTERS: { value: string; label: string }[] = [
   { value: "expired", label: "已过期" },
 ];
 
-/** 「发现快照（立即重采）」的下发范围：单台 Agent / 该网关全体 Agent。 */
-const FACT_REFRESH_SCOPE_OPTIONS = [
+/** 全体 Agent 批量：单网关（发现快照）/ 跨所选多个网关（调查 / 自检）。 */
+const SINGLE_GATEWAY_SCOPE_OPTIONS = [
   { value: "one", label: "单台 Agent" },
   { value: "all", label: "该网关全体 Agent" },
 ];
+const MULTI_GATEWAY_SCOPE_OPTIONS = [
+  { value: "one", label: "单台 Agent" },
+  { value: "all", label: "所选网关全体 Agent（批量）" },
+];
+
+/** 批量预览里最多列多少台 Agent（其余用「等」）。 */
+const BATCH_PREVIEW_LIMIT = 8;
+
+/** 批量预览的“网关/Agent”清单摘要（过长只列前 N 个）。 */
+function batchPreview(
+  targets: readonly { gatewayId: string; agentId: string }[],
+): string {
+  const shown = targets
+    .slice(0, BATCH_PREVIEW_LIMIT)
+    .map((item) => `${item.gatewayId}/${item.agentId}`)
+    .join("、");
+  return targets.length > BATCH_PREVIEW_LIMIT ? `${shown} 等` : shown;
+}
 
 /** 只跟页面表单有关的字段（其余字段由 `buildAdminCommandPayload` 按 kind 取用）。 */
 interface CommandCreateForm {
@@ -77,7 +96,7 @@ interface CommandCreateForm {
   fields: CommandFormFields;
   reason: string;
   dispatchNow: boolean;
-  /** 发现快照（立即重采）：true = 对该网关下全体 Agent 逐台展开（只支持单个网关）。 */
+  /** 全体 Agent 批量：true = 按网关的 Agent 清单逐台展开成多条指令。 */
   allAgents: boolean;
 }
 
@@ -130,6 +149,7 @@ export function CommandsPage() {
   const statusView = useGatewayStatusView();
   const { create, dispatch, cancel } = useCommandsActions();
   const factRefreshAll = useLaunchFactRefreshForAgents();
+  const agentBatch = useLaunchAgentBatchCommands();
 
   const spec = findAdminCommandKind(createForm.kind);
   const setFormField = (key: keyof CommandFormFields, value: string) => {
@@ -148,25 +168,36 @@ export function CommandsPage() {
     [statusView.data],
   );
   const selectedTargets = parseTargetIds(createForm.targetText);
-  // 「全体 Agent」只对声明了 supportsAllAgents 的 kind 生效，且只能落在单个网关上。
+  // 「全体 Agent」只对声明了 supportsAllAgents 的 kind 生效；
+  // 调查 / 自检可跨所选多个网关，发现快照只允许单个网关。
   const allAgentsMode =
     createForm.allAgents && spec?.supportsAllAgents === true;
-  const allAgentsGatewayId =
-    allAgentsMode && selectedTargets.length === 1 ? selectedTargets[0] : "";
-  const gatewayAgentsQuery = useGatewayAgents(allAgentsGatewayId);
-  const gatewayAgentIds = (gatewayAgentsQuery.data?.data ?? []).map(
-    (agent) => agent.agentId,
-  );
-  const submitting = create.isPending || factRefreshAll.isPending;
+  const multiGatewayBatch = spec?.multiGatewayBatch === true;
+  const batchGatewayIds: string[] = !allAgentsMode
+    ? []
+    : multiGatewayBatch
+      ? selectedTargets
+      : selectedTargets.length === 1
+        ? [selectedTargets[0]]
+        : [];
+  const batchAgentsQuery = useGatewayAgentsForAll(batchGatewayIds);
+  const batchTargets = (batchAgentsQuery.data ?? []).map((agent) => ({
+    gatewayId: agent.gatewayId,
+    agentId: agent.agentId,
+  }));
+  const submitting = create.isPending || factRefreshAll.isPending || agentBatch.isPending;
+  const setTargets = (ids: string[]) => {
+    setCreateForm((current) => ({
+      ...current,
+      targetText: ids.join(", "),
+    }));
+    setCreateError(null);
+  };
   const toggleTarget = (gatewayId: string) => {
     const selected = new Set(selectedTargets);
     if (selected.has(gatewayId)) selected.delete(gatewayId);
     else selected.add(gatewayId);
-    setCreateForm((current) => ({
-      ...current,
-      targetText: [...selected].join(", "),
-    }));
-    setCreateError(null);
+    setTargets([...selected]);
   };
 
   const submitCreate = async () => {
@@ -176,51 +207,118 @@ export function CommandsPage() {
       return;
     }
     if (allAgentsMode) {
-      const targetError = validateAllAgentsTarget(targetIds);
-      if (targetError) {
-        setCreateError(targetError);
-        return;
-      }
-      const gatewayId = targetIds[0];
       setCreateError(null);
       setNotice(null);
-      let agentIds: string[] = [];
-      try {
-        const result = await fetchGatewayAgents(gatewayId);
-        agentIds = (result.data ?? []).map((agent) => agent.agentId);
-      } catch (error) {
-        setCreateError(
-          `读取网关 Agent 清单失败：${describeAdminCommandError(error)}`,
+      if (!multiGatewayBatch) {
+        const targetError = validateAllAgentsTarget(targetIds);
+        if (targetError) {
+          setCreateError(targetError);
+          return;
+        }
+        const gatewayId = targetIds[0];
+        let agentIds: string[] = [];
+        try {
+          const result = await fetchGatewayAgents(gatewayId);
+          agentIds = (result.data ?? []).map((agent) => agent.agentId);
+        } catch (error) {
+          setCreateError(
+            `读取网关 Agent 清单失败：${describeAdminCommandError(error)}`,
+          );
+          return;
+        }
+        if (agentIds.length === 0) {
+          setCreateError(`网关 ${gatewayId} 下没有 Agent，无法下发全体重采`);
+          return;
+        }
+        const dispatchNow = createForm.dispatchNow;
+        factRefreshAll.mutate(
+          {
+            gatewayId,
+            agentIds,
+            reason: createForm.reason,
+            dispatchNow,
+          },
+          {
+            onSuccess: (result) => {
+              if (result.created.length > 0) {
+                setNotice(
+                  dispatchNow
+                    ? `已向 ${result.created.length} 台 Agent 下发「发现快照（立即重采）」（每台一条指令），状态会随网关回执更新。`
+                    : `已创建 ${result.created.length} 条「发现快照（立即重采）」指令（未下发），在下面列表里逐条点「立即下发」。`,
+                );
+              }
+              if (result.failed.length > 0) {
+                setCreateError(
+                  `以下 Agent 创建失败：${result.failed
+                    .map(
+                      (item) =>
+                        `${item.agentId}（${describeAdminCommandError(item.error)}）`,
+                    )
+                    .join("；")}`,
+                );
+              }
+              setCreateForm((current) => ({ ...current, reason: "" }));
+            },
+            onError: (error) => {
+              setCreateError(
+                `批量下发失败：${describeAdminCommandError(error)}`,
+              );
+            },
+          },
         );
         return;
       }
-      if (agentIds.length === 0) {
-        setCreateError(`网关 ${gatewayId} 下没有 Agent，无法下发全体重采`);
+      // 调查 / 自检：所选网关（可多个）× 各网关的全体 Agent，每个 (网关, Agent) 一条。
+      const probe = buildAdminCommandPayload(createForm.kind, {
+        ...createForm.fields,
+        agentId: "probe",
+      });
+      if (probe.error || !probe.payload) {
+        setCreateError(probe.error ?? "指令参数不合法");
         return;
       }
-      const dispatchNow = createForm.dispatchNow;
-      factRefreshAll.mutate(
+      const targets: { gatewayId: string; agentId: string }[] = [];
+      for (const gatewayId of targetIds) {
+        try {
+          const result = await fetchGatewayAgents(gatewayId);
+          for (const agent of result.data ?? []) {
+            targets.push({ gatewayId, agentId: agent.agentId });
+          }
+        } catch (error) {
+          setCreateError(
+            `读取网关 ${gatewayId} 的 Agent 清单失败：${describeAdminCommandError(error)}`,
+          );
+          return;
+        }
+      }
+      if (targets.length === 0) {
+        setCreateError("所选网关下没有 Agent，无法批量下发");
+        return;
+      }
+      const kindLabel = adminCommandKindLabel(createForm.kind);
+      agentBatch.mutate(
         {
-          gatewayId,
-          agentIds,
+          kind: createForm.kind,
+          targets,
+          fields: createForm.fields,
           reason: createForm.reason,
-          dispatchNow,
+          dispatchNow: createForm.dispatchNow,
         },
         {
           onSuccess: (result) => {
             if (result.created.length > 0) {
               setNotice(
-                dispatchNow
-                  ? `已向 ${result.created.length} 台 Agent 下发「发现快照（立即重采）」（每台一条指令），状态会随网关回执更新。`
-                  : `已创建 ${result.created.length} 条「发现快照（立即重采）」指令（未下发），在下面列表里逐条点「立即下发」。`,
+                result.dispatched > 0
+                  ? `已为 ${result.created.length} 台 Agent 创建并下发「${kindLabel}」指令（每台一条），状态会随网关回执更新。`
+                  : `已为 ${result.created.length} 台 Agent 创建「${kindLabel}」指令（每台一条），状态会随网关回执更新。`,
               );
             }
             if (result.failed.length > 0) {
               setCreateError(
-                `以下 Agent 创建失败：${result.failed
+                `以下 Agent 下发失败：${result.failed
                   .map(
                     (item) =>
-                      `${item.agentId}（${describeAdminCommandError(item.error)}）`,
+                      `${item.gatewayId}/${item.agentId}（${describeAdminCommandError(item.error)}）`,
                   )
                   .join("；")}`,
               );
@@ -436,6 +534,22 @@ export function CommandsPage() {
                     role="group"
                     aria-label="选择目标网关"
                   >
+                    <button
+                      type="button"
+                      className={styles.targetChip}
+                      disabled={submitting}
+                      onClick={() => setTargets([...gatewayChoices])}
+                    >
+                      全选
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.targetChip}
+                      disabled={submitting || selectedTargets.length === 0}
+                      onClick={() => setTargets([])}
+                    >
+                      清空
+                    </button>
                     {gatewayChoices.map((gatewayId) => {
                       const selected = selectedTargets.includes(gatewayId);
                       return (
@@ -470,7 +584,11 @@ export function CommandsPage() {
                       ariaLabel="下发范围"
                       value={createForm.allAgents ? "all" : "one"}
                       disabled={submitting}
-                      options={FACT_REFRESH_SCOPE_OPTIONS}
+                      options={
+                        multiGatewayBatch
+                          ? MULTI_GATEWAY_SCOPE_OPTIONS
+                          : SINGLE_GATEWAY_SCOPE_OPTIONS
+                      }
                       onChange={(value) => {
                         setCreateForm((current) => ({
                           ...current,
@@ -483,19 +601,29 @@ export function CommandsPage() {
                 ) : null}
                 {allAgentsMode ? (
                   <div className={styles.field}>
-                    <span>全体 Agent</span>
+                    <span>全体 Agent（批量）</span>
                     <span className={styles.fieldNote}>
-                      {selectedTargets.length === 0
-                        ? "先选择一个目标网关。"
-                        : selectedTargets.length > 1
-                          ? "「该网关全体 Agent」只支持单个目标网关：请只选一个网关。"
-                          : gatewayAgentsQuery.isLoading
-                            ? `正在读取网关 ${selectedTargets[0]} 的 Agent 清单…`
-                            : gatewayAgentsQuery.isError
-                              ? `读取网关 ${selectedTargets[0]} 的 Agent 清单失败：${describeAdminCommandError(gatewayAgentsQuery.error)}`
-                              : gatewayAgentIds.length === 0
-                                ? `网关 ${selectedTargets[0]} 下没有 Agent。`
-                                : `网关 ${selectedTargets[0]} 下共 ${gatewayAgentIds.length} 台：${gatewayAgentIds.join("、")}（每台一条指令）`}
+                      {multiGatewayBatch
+                        ? selectedTargets.length === 0
+                          ? "先选择至少一个目标网关（可点上方「全选」）。"
+                          : batchAgentsQuery.isLoading
+                            ? `正在读取所选 ${selectedTargets.length} 个网关的 Agent 清单…`
+                            : batchAgentsQuery.isError
+                              ? `读取 Agent 清单失败：${describeAdminCommandError(batchAgentsQuery.error)}`
+                              : batchTargets.length === 0
+                                ? "所选网关下没有 Agent。"
+                                : `已选 ${selectedTargets.length} 个网关，共 ${batchTargets.length} 台 Agent：${batchPreview(batchTargets)}（每台一条指令）`
+                        : selectedTargets.length === 0
+                          ? "先选择一个目标网关。"
+                          : selectedTargets.length > 1
+                            ? "「该网关全体 Agent」只支持单个目标网关：请只选一个网关。"
+                            : batchAgentsQuery.isLoading
+                              ? `正在读取网关 ${selectedTargets[0]} 的 Agent 清单…`
+                              : batchAgentsQuery.isError
+                                ? `读取网关 ${selectedTargets[0]} 的 Agent 清单失败：${describeAdminCommandError(batchAgentsQuery.error)}`
+                                : batchTargets.length === 0
+                                  ? `网关 ${selectedTargets[0]} 下没有 Agent。`
+                                  : `网关 ${selectedTargets[0]} 下共 ${batchTargets.length} 台：${batchTargets.map((item) => item.agentId).join("、")}（每台一条指令）`}
                     </span>
                   </div>
                 ) : (
@@ -640,9 +768,13 @@ export function CommandsPage() {
             </div>
 
             <div className={styles.createFoot}>
-              {spec?.requiresExplicitDispatch ? (
+              {spec?.requiresExplicitDispatch && !(allAgentsMode && multiGatewayBatch) ? (
                 <span className={styles.twoStepHint}>
                   这类指令是两步：先创建（待下发），确认无误后在列表里点「立即下发」。
+                </span>
+              ) : spec?.requiresExplicitDispatch ? (
+                <span className={styles.twoStepHint}>
+                  批量模式：为每台 Agent 各建一条指令，并在创建后立即逐条下发。
                 </span>
               ) : (
                 <label className={styles.checkbox}>
@@ -668,7 +800,11 @@ export function CommandsPage() {
                   void submitCreate();
                 }}
               >
-                {submitting ? "提交中…" : "创建指令"}
+                {submitting
+                  ? "提交中…"
+                  : allAgentsMode && multiGatewayBatch
+                    ? "批量创建并下发"
+                    : "创建指令"}
               </button>
             </div>
 

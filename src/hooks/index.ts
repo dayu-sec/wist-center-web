@@ -103,8 +103,10 @@ import {
   type LaunchAgentWatchFlowInput,
 } from "../api";
 import {
+  buildAgentBatchRequests,
   buildFactRefreshFanOutRequests,
   isTerminalAdminCommandState,
+  type CommandFormFields,
 } from "../components/commandsForm";
 import { isTerminalCommandState } from "../components/gatewayOps";
 
@@ -1474,6 +1476,75 @@ export function useLaunchFactRefreshForAgents() {
         }
       }
       return { created, failed };
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });
+    },
+  });
+}
+
+export interface AgentBatchCommandFailure {
+  gatewayId: string;
+  agentId: string;
+  error: unknown;
+}
+
+export interface AgentBatchCommandResult {
+  created: { gatewayId: string; agentId: string; commandId: string }[];
+  failed: AgentBatchCommandFailure[];
+  /** 高危 kind 创建后紧接着显式下发的条数。 */
+  dispatched: number;
+}
+
+/**
+ * Agent 调查 / Agent 自检的「全体 Agent」批量下发（可跨多个网关）：
+ * 每个 `(网关, Agent)` 一条指令。
+ *
+ * 高危 kind 后端要求先建（`dispatch_now=false`）再显式下发；批量模式选中即确认，
+ * 因此建完立即逐条 `dispatch` —— 仍按后端的“先建后显式下发”两步 API 走。
+ */
+export function useLaunchAgentBatchCommands() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      kind: string;
+      targets: { gatewayId: string; agentId: string }[];
+      fields: CommandFormFields;
+      reason?: string;
+      dispatchNow?: boolean;
+    }): Promise<AgentBatchCommandResult> => {
+      const { requests, error } = buildAgentBatchRequests(
+        input.kind,
+        input.targets,
+        input.fields,
+        { reason: input.reason, dispatchNow: input.dispatchNow },
+      );
+      if (error) throw new Error(error);
+      const created: AgentBatchCommandResult["created"] = [];
+      const failed: AgentBatchCommandFailure[] = [];
+      let dispatched = 0;
+      for (const request of requests) {
+        const agentId = String(request.payload.agent_id ?? "");
+        const gatewayId = request.target.ids[0] ?? "";
+        try {
+          const command = await createAdminCommand({
+            kind: request.kind,
+            targetType: request.target.type,
+            targetIds: request.target.ids,
+            payload: request.payload,
+            reason: request.reason,
+            dispatchNow: request.dispatch_now,
+          });
+          created.push({ gatewayId, agentId, commandId: command.commandId });
+          if (!request.dispatch_now) {
+            await dispatchAdminCommand(command.commandId);
+            dispatched += 1;
+          }
+        } catch (err) {
+          failed.push({ gatewayId, agentId, error: err });
+        }
+      }
+      return { created, failed, dispatched };
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["admin-commands"] });

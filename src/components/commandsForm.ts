@@ -28,8 +28,10 @@ export interface AdminCommandKindSpec {
   requiresExplicitDispatch: boolean;
   /** payload 必须带 `agent_id`（在网关下精确到一台 Agent）。 */
   needsAgent: boolean;
-  /** 支持「该网关全体 Agent」：按网关内 Agent 清单逐台展开成多条指令。 */
+  /** 支持「全体 Agent」批量：按网关内 Agent 清单逐台展开成多条指令。 */
   supportsAllAgents?: boolean;
+  /** 全体 Agent 批量时可跨多个目标网关（否则只允许单个网关）。 */
+  multiGatewayBatch?: boolean;
   form: AdminCommandFormKind;
 }
 
@@ -61,17 +63,21 @@ export const ADMIN_COMMAND_KINDS: readonly AdminCommandKindSpec[] = [
   {
     kind: "gateway.agent-investigate",
     label: "Agent 调查",
-    hint: "对某台 Agent 下发一次只读取证（8 个题面）；报告按 command_id 落在证据库。",
+    hint: "对某台 Agent 下发一次只读取证（8 个题面）；报告按 command_id 落在证据库。可对所选网关的全体 Agent 批量下发。",
     requiresExplicitDispatch: true,
     needsAgent: true,
+    supportsAllAgents: true,
+    multiGatewayBatch: true,
     form: "investigate",
   },
   {
     kind: "gateway.agent-self-check",
     label: "Agent 自检",
-    hint: "让 agentd 跑一次自检（diagnose），报告走自检通道。",
+    hint: "让 agentd 跑一次自检（diagnose），报告走自检通道。可对所选网关的全体 Agent 批量下发。",
     requiresExplicitDispatch: true,
     needsAgent: true,
+    supportsAllAgents: true,
+    multiGatewayBatch: true,
     form: "agent-only",
   },
   {
@@ -451,6 +457,31 @@ export function buildFactRefreshFanOutRequests(
       options,
     ),
   );
+}
+
+/**
+ * 「全体 Agent」批量展开（可跨多个网关）：每个 `(网关, Agent)` 一条。
+ *
+ * 用于 Agent 调查 / Agent 自检这类需要 `agent_id` 的高危指令；
+ * 参数错误（如调查题面参数非法）直接返回 `error`，不拿 422 试运气。
+ */
+export function buildAgentBatchRequests(
+  kind: string,
+  targets: readonly { gatewayId: string; agentId: string }[],
+  fields: CommandFormFields,
+  options: { reason?: string; dispatchNow?: boolean } = {},
+): { requests: ReturnType<typeof buildCreateCommandRequest>[]; error?: string } {
+  const requests: ReturnType<typeof buildCreateCommandRequest>[] = [];
+  for (const { gatewayId, agentId } of targets) {
+    const built = buildAdminCommandPayload(kind, { ...fields, agentId });
+    if (built.error || !built.payload) {
+      return { requests: [], error: built.error ?? "指令参数不合法" };
+    }
+    requests.push(
+      buildCreateCommandRequest(kind, [gatewayId], built.payload, options),
+    );
+  }
+  return { requests };
 }
 
 /** 整条指令的创建体（页面预览 / 契约测试用；与 `createAdminCommand` 同一口径）。 */
