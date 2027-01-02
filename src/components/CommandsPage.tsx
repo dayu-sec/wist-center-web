@@ -491,6 +491,12 @@ export function CommandsPage() {
     setCreateError(null);
     setNotice(null);
     if (investigateTopic) {
+      if (investigateTopic === "exposure" && targetIds.length !== 1) {
+        setCreateError(
+          "暴露面调查会自动签发灯塔探测授权，只支持单个目标网关：请只选择一个网关",
+        );
+        return;
+      }
       // 单台调查也先用 Agent 自报的能力面（∩ 授权）校验，并把不在清单里的 agent_id 拦下。
       const agentId = createForm.fields.agentId.trim();
       setPreparing(true);
@@ -1186,8 +1192,7 @@ function InvestigationFields({
       ) : null}
       {fields.topic === "exposure" ? (
         <div className={styles.topicHint}>
-          暴露面从指令页下发不会自动签发灯塔探测授权；需要灯塔实测时请在 Agent
-          详情的「调查」里发起。
+          暴露面调查会自动向灯塔签发探测授权（与 Agent 详情「调查」同口径），灯塔只实测本次调查发现的监听端口；可在「探测授权」页查看。
         </div>
       ) : null}
     </>
