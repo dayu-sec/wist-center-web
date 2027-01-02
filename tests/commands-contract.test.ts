@@ -827,5 +827,10 @@ assert(
     commandsPage.includes("useDispatchAdminCommandsBatch"),
   "批量高危指令必须二次确认后才下发（先建待下发，点「确认下发」）",
 );
+assert(
+  commandsPage.includes("topicAvailability") &&
+    commandsPage.includes("被跳过"),
+  "调查下发前必须按 Agent 自报能力面过滤（不支持 / 未授权的跳过并说明原因）",
+);
 
 console.log("commands contract: ok");

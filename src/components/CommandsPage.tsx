@@ -43,6 +43,10 @@ import {
   formatDateTime,
   LoadingDots,
 } from "./ui";
+import {
+  topicAvailability,
+  topicLabel,
+} from "./agentInvestigationPresentation";
 import styles from "./CommandsPage.module.css";
 
 // 后端只有一个 `state` 字段，但它在页面上是**两组不同的事**：
@@ -209,9 +213,26 @@ export function CommandsPage() {
       ? (query.data.data ?? []).map((agent) => ({
           gatewayId: batchGatewayIds[index],
           agentId: agent.agentId,
+          dataManifest: agent.dataManifest ?? null,
         }))
       : [],
   );
+  // 调查：按 Agent 自报的能力面 ∩ 授权先筛一道，不把注定 409 investigation_unsupported 的
+  // 指令发下去（旧 agentd / 非 Linux / 未授权）。
+  const investigateTopic =
+    spec?.form === "investigate" ? createForm.fields.topic.trim() : "";
+  const batchEligible = investigateTopic
+    ? batchTargets.filter(
+        (target) =>
+          topicAvailability(investigateTopic, target.dataManifest).selectable,
+      )
+    : batchTargets;
+  const batchSkipped = investigateTopic
+    ? batchTargets.filter(
+        (target) =>
+          !topicAvailability(investigateTopic, target.dataManifest).selectable,
+      )
+    : [];
   const submitting =
     preparing ||
     create.isPending ||
@@ -316,6 +337,7 @@ export function CommandsPage() {
       }
       setPreparing(true);
       const targets: { gatewayId: string; agentId: string }[] = [];
+      const skipped: { gatewayId: string; agentId: string; reason: string }[] = [];
       try {
         for (const gatewayId of targetIds) {
           const result = await fetchGatewayAgents(gatewayId);
@@ -325,6 +347,20 @@ export function CommandsPage() {
             );
           }
           for (const agent of result.data ?? []) {
+            if (investigateTopic) {
+              const availability = topicAvailability(
+                investigateTopic,
+                agent.dataManifest ?? null,
+              );
+              if (!availability.selectable) {
+                skipped.push({
+                  gatewayId,
+                  agentId: agent.agentId,
+                  reason: availability.reason,
+                });
+                continue;
+              }
+            }
             targets.push({ gatewayId, agentId: agent.agentId });
           }
         }
@@ -337,7 +373,21 @@ export function CommandsPage() {
       }
       if (targets.length === 0) {
         setPreparing(false);
-        setCreateError("所选网关下没有 Agent，无法批量下发");
+        setCreateError(
+          investigateTopic
+            ? `所选 Agent 均无法下发题面「${topicLabel(investigateTopic)}」${
+                skipped.length > 0
+                  ? `：${previewList(
+                      skipped.map(
+                        (item) =>
+                          `${item.gatewayId}/${item.agentId}（${item.reason}）`,
+                      ),
+                      6,
+                    )}`
+                  : ""
+              }`
+            : "所选网关下没有 Agent，无法批量下发",
+        );
         return;
       }
       const kindLabel = adminCommandKindLabel(createForm.kind);
@@ -366,6 +416,16 @@ export function CommandsPage() {
               .join("；")}`,
           );
         }
+        if (skipped.length > 0 && result.created.length > 0) {
+          setCreateError(
+            `以下 Agent 被跳过（不支持 / 未授权题面「${topicLabel(investigateTopic)}」）：${previewList(
+              skipped.map(
+                (item) => `${item.gatewayId}/${item.agentId}（${item.reason}）`,
+              ),
+              6,
+            )}`,
+          );
+        }
         setCreateForm((current) => ({ ...current, reason: "" }));
       } catch (error) {
         setCreateError(`批量创建失败：${describeAdminCommandError(error)}`);
@@ -387,6 +447,41 @@ export function CommandsPage() {
     );
     setCreateError(null);
     setNotice(null);
+    if (investigateTopic) {
+      // 单台调查也先用 Agent 自报的能力面（∩ 授权）校验，并把不在清单里的 agent_id 拦下。
+      const agentId = createForm.fields.agentId.trim();
+      setPreparing(true);
+      try {
+        for (const gatewayId of targetIds) {
+          const result = await fetchGatewayAgents(gatewayId);
+          if (result.source !== "real") {
+            throw new Error(
+              `网关 ${gatewayId} 的 Agent 清单读取失败（当前只有示例数据）`,
+            );
+          }
+          const agent = (result.data ?? []).find(
+            (item) => item.agentId === agentId,
+          );
+          if (!agent) {
+            throw new Error(`网关 ${gatewayId} 下没有 Agent ${agentId}`);
+          }
+          const availability = topicAvailability(
+            investigateTopic,
+            agent.dataManifest ?? null,
+          );
+          if (!availability.selectable) {
+            throw new Error(
+              `Agent ${agentId}（${gatewayId}）：${availability.reason}`,
+            );
+          }
+        }
+      } catch (error) {
+        setPreparing(false);
+        setCreateError(describeAdminCommandError(error));
+        return;
+      }
+      setPreparing(false);
+    }
     create.mutate(
       {
         kind: body.kind,
@@ -707,7 +802,13 @@ export function CommandsPage() {
                               ? `读取 Agent 清单失败：${describeAdminCommandError(batchAgentsError)}`
                               : batchTargets.length === 0
                                 ? "所选网关下没有 Agent。"
-                                : `已选 ${selectedTargets.length} 个网关，共 ${batchTargets.length} 台 Agent：${batchPreview(batchTargets)}（每台一条指令）`
+                                : batchEligible.length === 0
+                                  ? `已选 ${selectedTargets.length} 个网关，共 ${batchTargets.length} 台 Agent，均不支持 / 未授权题面「${topicLabel(investigateTopic)}」，无法批量下发。`
+                                  : `已选 ${selectedTargets.length} 个网关，共 ${batchTargets.length} 台 Agent：${batchPreview(batchEligible)}（每台一条指令）${
+                                      batchSkipped.length > 0
+                                        ? `；跳过 ${batchSkipped.length} 台（不支持 / 未授权题面「${topicLabel(investigateTopic)}」）`
+                                        : ""
+                                    }`
                         : selectedTargets.length === 0
                           ? "先选择一个目标网关。"
                           : selectedTargets.length > 1
