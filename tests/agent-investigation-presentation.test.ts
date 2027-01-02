@@ -22,6 +22,7 @@ globalThis.fetch = async () => Response.json({});
 const {
   topicLabel,
   topicAvailability,
+  investigationParamFields,
   buildInvestigationLaunchInput,
   EMPTY_INVESTIGATION_FORM,
   stateLabel,
@@ -34,7 +35,9 @@ const {
   lightProbeSummary,
   prettyJson,
 } = await import("../src/components/agentInvestigationPresentation");
-const { ApiError } = await import("../src/api/admin");
+const { ApiError, INVESTIGATION_TOPICS } = await import(
+  "../src/api/admin"
+);
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
@@ -75,6 +78,36 @@ assert(
 );
 
 // 1c) 按题参数：只发当前题允许的参数，非法整数在页面拦下。
+// 1c0) 共享参数字段（Agent 详情「调查」面板 + 「指令」页）必须与题面元数据的 params 完全对齐。
+for (const topic of INVESTIGATION_TOPICS) {
+  const fields = investigationParamFields(topic.id);
+  const actual = fields
+    .map((field) => field.param)
+    .sort()
+    .join(",");
+  const expected = [...topic.params].sort().join(",");
+  assert(
+    actual === expected,
+    `${topic.id} 的共享字段与 params 不一致：${actual} vs ${expected}`,
+  );
+  const keys = new Set(fields.map((field) => field.key));
+  assert(keys.size === fields.length, `${topic.id} 字段 key 不能重复`);
+  for (const field of fields) {
+    assert(
+      field.label.length > 0 && field.placeholder.length > 0,
+      `${topic.id}.${field.key} 缺标签 / 提示`,
+    );
+    if (
+      field.kind === "integer" &&
+      field.min !== undefined &&
+      field.max !== undefined
+    ) {
+      assert(field.min <= field.max, `${topic.id}.${field.key} min > max`);
+    }
+  }
+}
+assert(investigationParamFields("nope").length === 0, "未知题面无字段");
+
 const disk = buildInvestigationLaunchInput(
   "disk",
   { ...EMPTY_INVESTIGATION_FORM, top: "5", minSize: "1024", maxSeconds: "60" },

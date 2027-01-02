@@ -10,6 +10,7 @@
 
 import { INVESTIGATION_TOPICS } from "../api/admin";
 import type { BadgeTone } from "./ui";
+import { investigationParamFields } from "./agentInvestigationPresentation";
 
 /** 页面按 kind 需要渲染哪一组表单字段。 */
 export type AdminCommandFormKind =
@@ -325,26 +326,18 @@ function investigationPayload(
     agent_id: agentId,
     topic,
   };
-  // 只带当前题面允许的参数：跨题参数会被中心 `command_payload_invalid` 直接拒绝。
-  const params: readonly string[] = spec.params;
-  const allow = (name: string) => params.includes(name);
-  const numeric: [string, string, string][] = [
-    [fields.top, "列前条数", "top"],
-    [fields.minSize, "最小文件大小", "min_size"],
-    [fields.depth, "扫描深度", "depth"],
-    [fields.maxSeconds, "最长执行秒数", "max_seconds"],
-    [fields.since, "起始时间", "since"],
-    [fields.limit, "上限条数", "limit"],
-  ];
-  for (const [raw, label, key] of numeric) {
-    if (!allow(key)) continue;
-    const parsed = parseNonNegativeInt(raw, label);
+  // 只带当前题面允许的参数（字段/参数名取自与 Agent 详情调查面板共享的定义，
+  // 跨题参数会被中心 `command_payload_invalid` 直接拒绝）。
+  for (const field of investigationParamFields(topic)) {
+    const raw = fields[field.key] ?? "";
+    if (field.kind === "text") {
+      const text = raw.trim();
+      if (text) payload[field.param] = text;
+      continue;
+    }
+    const parsed = parseNonNegativeInt(raw, field.label);
     if (parsed.error) return parsed;
-    if (parsed.value !== undefined) payload[key] = parsed.value;
-  }
-  if (allow("source")) {
-    const source = fields.source.trim();
-    if (source) payload.source = source;
+    if (parsed.value !== undefined) payload[field.param] = parsed.value;
   }
   return { payload };
 }

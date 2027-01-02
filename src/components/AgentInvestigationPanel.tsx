@@ -17,6 +17,7 @@ import {
   describeDispatchError,
   describeLaunchError,
   evidenceLabel,
+  investigationParamFields,
   lightProbeSummary,
   outcomeLabel,
   outcomeTone,
@@ -172,97 +173,35 @@ export function AgentInvestigationPanel({
         ) : null}
       </div>
 
-      {effectiveTopic === "disk" ? (
+      {effectiveTopic && investigationParamFields(effectiveTopic).length > 0 ? (
         <div className={styles.fields}>
-          <ParamField
-            label="列前 N 条"
-            placeholder="默认 10（最大 50）"
-            value={form.top}
-            min={1}
-            max={50}
-            disabled={launch.isPending}
-            onChange={(value) => updateForm("top", value)}
-          />
-          <ParamField
-            label="最小文件大小（字节）"
-            placeholder="可空"
-            value={form.minSize}
-            min={0}
-            disabled={launch.isPending}
-            onChange={(value) => updateForm("minSize", value)}
-          />
-          <ParamField
-            label="扫描深度"
-            placeholder="默认 16（最大 64）"
-            value={form.depth}
-            min={1}
-            max={64}
-            disabled={launch.isPending}
-            onChange={(value) => updateForm("depth", value)}
-          />
-          <ParamField
-            label="最长秒数"
-            placeholder="默认 120（最大 300）"
-            value={form.maxSeconds}
-            min={1}
-            max={300}
-            disabled={launch.isPending}
-            onChange={(value) => updateForm("maxSeconds", value)}
-          />
-        </div>
-      ) : null}
-
-      {effectiveTopic === "logins" ? (
-        <div className={styles.fields}>
-          <label className={styles.field}>
-            <span>来源 IP / CIDR</span>
-            <input
-              type="text"
-              placeholder="10.0.0.0/24"
-              value={form.source}
-              disabled={launch.isPending}
-              onChange={(event) => updateForm("source", event.target.value)}
-            />
-          </label>
-          <ParamField
-            label="起始时间（unix 秒）"
-            placeholder="可空"
-            value={form.since}
-            min={0}
-            disabled={launch.isPending}
-            onChange={(value) => updateForm("since", value)}
-          />
-          <ParamField
-            label="每节最多 N 条"
-            placeholder="默认 50（最大 200）"
-            value={form.limit}
-            min={1}
-            max={200}
-            disabled={launch.isPending}
-            onChange={(value) => updateForm("limit", value)}
-          />
-        </div>
-      ) : null}
-
-      {effectiveTopic === "weak-passwords" ? (
-        <div className={styles.fields}>
-          <ParamField
-            label="最多核对 N 个账号"
-            placeholder="默认 200（由 gateway 夹紧上限）"
-            value={form.limit}
-            min={1}
-            disabled={launch.isPending}
-            onChange={(value) => updateForm("limit", value)}
-          />
-          <ParamField
-            label="最长秒数"
-            placeholder="默认 120（最大 300）"
-            value={form.maxSeconds}
-            min={1}
-            max={300}
-            disabled={launch.isPending}
-            onChange={(value) => updateForm("maxSeconds", value)}
-          />
+          {investigationParamFields(effectiveTopic).map((field) =>
+            field.kind === "integer" ? (
+              <ParamField
+                key={field.key}
+                label={field.label}
+                placeholder={field.placeholder}
+                value={form[field.key]}
+                min={field.min}
+                max={field.max}
+                disabled={launch.isPending}
+                onChange={(value) => updateForm(field.key, value)}
+              />
+            ) : (
+              <label key={field.key} className={styles.field}>
+                <span>{field.label}</span>
+                <input
+                  type="text"
+                  placeholder={field.placeholder}
+                  value={form[field.key]}
+                  disabled={launch.isPending}
+                  onChange={(event) =>
+                    updateForm(field.key, event.target.value)
+                  }
+                />
+              </label>
+            ),
+          )}
         </div>
       ) : null}
 

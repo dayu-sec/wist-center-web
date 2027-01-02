@@ -832,5 +832,9 @@ assert(
     commandsPage.includes("被跳过"),
   "调查下发前必须按 Agent 自报能力面过滤（不支持 / 未授权的跳过并说明原因）",
 );
+assert(
+  commandsPage.includes("investigationParamFields"),
+  "指令页调查参数必须与 Agent 详情面板共用同一份字段定义（investigationParamFields）",
+);
 
 console.log("commands contract: ok");

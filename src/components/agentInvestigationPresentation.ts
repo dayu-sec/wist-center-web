@@ -46,6 +46,129 @@ export function topicAvailability(
   return { selectable: true, reason: "" };
 }
 
+/**
+ * 调查参数字段（两个入口共用：Agent 详情「调查」面板 + 「指令」页新建调查）。
+ *
+ * 之前两边各写一套：标签、placeholder、上下限不一致（如 logins/weak-passwords 的 `limit`
+ * 一边叫「每节最多 N 条 / 最多核对 N 个账号」一边叫「上限条数」）。统一成一份定义，
+ * 改字段只改这里；`param` 与 `INVESTIGATION_TOPICS[].params`（contracts 题面元数据）同口径。
+ */
+export type InvestigationParamKey =
+  | "top"
+  | "minSize"
+  | "depth"
+  | "maxSeconds"
+  | "since"
+  | "limit"
+  | "source";
+
+export interface InvestigationParamFieldSpec {
+  /** 表单字段名（`InvestigationFormFields` / `CommandFormFields` 同名）。 */
+  key: InvestigationParamKey;
+  /** 下发的 snake_case 参数名（与 `INVESTIGATION_TOPICS[].params` 同口径）。 */
+  param: string;
+  label: string;
+  placeholder: string;
+  kind: "integer" | "text";
+  min?: number;
+  max?: number;
+}
+
+const INVESTIGATION_PARAM_FIELDS: Record<
+  string,
+  readonly InvestigationParamFieldSpec[]
+> = {
+  disk: [
+    {
+      key: "top",
+      param: "top",
+      label: "列前 N 条",
+      placeholder: "默认 10（最大 50）",
+      kind: "integer",
+      min: 1,
+      max: 50,
+    },
+    {
+      key: "minSize",
+      param: "min_size",
+      label: "最小文件大小（字节）",
+      placeholder: "可空",
+      kind: "integer",
+      min: 0,
+    },
+    {
+      key: "depth",
+      param: "depth",
+      label: "扫描深度",
+      placeholder: "默认 16（最大 64）",
+      kind: "integer",
+      min: 1,
+      max: 64,
+    },
+    {
+      key: "maxSeconds",
+      param: "max_seconds",
+      label: "最长秒数",
+      placeholder: "默认 120（最大 300）",
+      kind: "integer",
+      min: 1,
+      max: 300,
+    },
+  ],
+  logins: [
+    {
+      key: "source",
+      param: "source",
+      label: "来源 IP / CIDR",
+      placeholder: "10.0.0.0/24",
+      kind: "text",
+    },
+    {
+      key: "since",
+      param: "since",
+      label: "起始时间（unix 秒）",
+      placeholder: "可空",
+      kind: "integer",
+      min: 0,
+    },
+    {
+      key: "limit",
+      param: "limit",
+      label: "每节最多 N 条",
+      placeholder: "默认 50（最大 200）",
+      kind: "integer",
+      min: 1,
+      max: 200,
+    },
+  ],
+  "weak-passwords": [
+    {
+      key: "limit",
+      param: "limit",
+      label: "最多核对 N 个账号",
+      placeholder: "默认 200（由 gateway 夹紧上限）",
+      kind: "integer",
+      min: 1,
+    },
+    {
+      key: "maxSeconds",
+      param: "max_seconds",
+      label: "最长秒数",
+      placeholder: "默认 120（最大 300）",
+      kind: "integer",
+      min: 1,
+      max: 300,
+    },
+  ],
+};
+
+/** 题面对应的参数字段（无参题面返回空表；未登记的题面无字段）。 */
+export function investigationParamFields(
+  topic: string,
+): readonly InvestigationParamFieldSpec[] {
+  return INVESTIGATION_PARAM_FIELDS[topic] ?? [];
+}
+
 export interface InvestigationFormFields {
   top: string;
   minSize: string;
@@ -85,6 +208,7 @@ function parseIntegerField(
 /**
  * 按题面构造下发输入：只带当前题面允许的参数。
  * 空字段不下发（让 agentd 用默认值），非法整数在页面上直接报错而不是碰运气过网关。
+ * 字段集合来自共享的 `investigationParamFields`（与「指令」页同一口径）。
  */
 export function buildInvestigationLaunchInput(
   topic: string,
@@ -92,37 +216,17 @@ export function buildInvestigationLaunchInput(
   reason: string,
 ): { input?: LaunchAgentInvestigationInput; error?: string } {
   const input: LaunchAgentInvestigationInput = { topic };
-  if (topic === "disk") {
-    for (const [field, label, key] of [
-      [fields.top, "列前条数", "top"],
-      [fields.minSize, "最小文件大小", "minSize"],
-      [fields.depth, "扫描深度", "depth"],
-      [fields.maxSeconds, "最长执行秒数", "maxSeconds"],
-    ] as const) {
-      const parsed = parseIntegerField(field, label);
-      if (parsed.error) return parsed;
-      if (parsed.value !== undefined) input[key] = parsed.value;
+  const draft = input as unknown as Record<string, unknown>;
+  for (const spec of investigationParamFields(topic)) {
+    const raw = fields[spec.key] ?? "";
+    if (spec.kind === "text") {
+      const text = raw.trim();
+      if (text) draft[spec.key] = text;
+      continue;
     }
-  } else if (topic === "logins") {
-    for (const [field, label, key] of [
-      [fields.since, "起始时间", "since"],
-      [fields.limit, "每节上限", "limit"],
-    ] as const) {
-      const parsed = parseIntegerField(field, label);
-      if (parsed.error) return parsed;
-      if (parsed.value !== undefined) input[key] = parsed.value;
-    }
-    const source = fields.source.trim();
-    if (source) input.source = source;
-  } else if (topic === "weak-passwords") {
-    for (const [field, label, key] of [
-      [fields.limit, "上限条数", "limit"],
-      [fields.maxSeconds, "最长执行秒数", "maxSeconds"],
-    ] as const) {
-      const parsed = parseIntegerField(field, label);
-      if (parsed.error) return parsed;
-      if (parsed.value !== undefined) input[key] = parsed.value;
-    }
+    const parsed = parseIntegerField(raw, spec.label);
+    if (parsed.error) return parsed;
+    if (parsed.value !== undefined) draft[spec.key] = parsed.value;
   }
   const trimmedReason = reason.trim();
   if (trimmedReason) input.reason = trimmedReason;

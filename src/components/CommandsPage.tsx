@@ -44,6 +44,7 @@ import {
   LoadingDots,
 } from "./ui";
 import {
+  investigationParamFields,
   topicAvailability,
   topicLabel,
 } from "./agentInvestigationPresentation";
@@ -1144,8 +1145,8 @@ function InvestigationFields({
   const topicSpec = INVESTIGATION_TOPICS.find(
     (item) => item.id === fields.topic,
   );
-  const topicParams: readonly string[] = topicSpec?.params ?? [];
-  const allow = (name: string) => topicParams.includes(name);
+  // 与 Agent 详情「调查」面板同一份字段定义（标签 / placeholder / 上下限一致）。
+  const paramFields = investigationParamFields(fields.topic);
   return (
     <>
       <div className={styles.createGrid}>
@@ -1166,78 +1167,21 @@ function InvestigationFields({
           ) : null}
         </div>
       </div>
-      {allow("top") ||
-      allow("min_size") ||
-      allow("depth") ||
-      allow("max_seconds") ? (
+      {paramFields.length > 0 ? (
         <div className={styles.createGrid}>
-          {allow("top") ? (
+          {paramFields.map((field) => (
             <FieldInput
-              label="列前 N 条"
-              placeholder="默认 10"
-              value={fields.top}
+              key={field.key}
+              label={field.label}
+              placeholder={field.placeholder}
+              value={fields[field.key]}
               disabled={disabled}
-              onChange={(value) => onChange("top", value)}
+              numeric={field.kind === "integer"}
+              min={field.min}
+              max={field.max}
+              onChange={(value) => onChange(field.key, value)}
             />
-          ) : null}
-          {allow("min_size") ? (
-            <FieldInput
-              label="最小文件大小（字节）"
-              placeholder="可空"
-              value={fields.minSize}
-              disabled={disabled}
-              onChange={(value) => onChange("minSize", value)}
-            />
-          ) : null}
-          {allow("depth") ? (
-            <FieldInput
-              label="扫描深度"
-              placeholder="默认 16"
-              value={fields.depth}
-              disabled={disabled}
-              onChange={(value) => onChange("depth", value)}
-            />
-          ) : null}
-          {allow("max_seconds") ? (
-            <FieldInput
-              label="最长秒数"
-              placeholder="默认 120"
-              value={fields.maxSeconds}
-              disabled={disabled}
-              onChange={(value) => onChange("maxSeconds", value)}
-            />
-          ) : null}
-        </div>
-      ) : null}
-      {allow("since") || allow("limit") || allow("source") ? (
-        <div className={styles.createGrid}>
-          {allow("since") ? (
-            <FieldInput
-              label="起始时间（unix 秒）"
-              placeholder="可空"
-              value={fields.since}
-              disabled={disabled}
-              onChange={(value) => onChange("since", value)}
-            />
-          ) : null}
-          {allow("limit") ? (
-            <FieldInput
-              label="上限条数"
-              placeholder="默认由题面决定"
-              value={fields.limit}
-              disabled={disabled}
-              onChange={(value) => onChange("limit", value)}
-            />
-          ) : null}
-          {allow("source") ? (
-            <FieldInput
-              label="来源 IP / CIDR"
-              placeholder="10.0.0.0/24"
-              value={fields.source}
-              disabled={disabled}
-              onChange={(value) => onChange("source", value)}
-            />
-          ) : null}
+          ))}
         </div>
       ) : null}
       {fields.topic === "exposure" ? (
@@ -1289,22 +1233,29 @@ function FieldInput({
   placeholder,
   value,
   disabled,
+  numeric = false,
+  min,
+  max,
   onChange,
 }: {
   label: string;
   placeholder: string;
   value: string;
   disabled: boolean;
+  numeric?: boolean;
+  min?: number;
+  max?: number;
   onChange: (value: string) => void;
 }) {
   return (
     <label className={styles.field}>
       <span>{label}</span>
       <input
-        type="text"
-        inputMode="numeric"
+        type={numeric ? "number" : "text"}
         placeholder={placeholder}
         value={value}
+        min={min}
+        max={max}
         disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
       />
