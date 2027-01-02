@@ -83,17 +83,21 @@ export const ADMIN_COMMAND_KINDS: readonly AdminCommandKindSpec[] = [
   {
     kind: "gateway.agent-watch-flow",
     label: "Agent 限时观测",
-    hint: "限时观测主机流量（默认 10 分钟，最长 30 分钟）；不采集报文内容。",
+    hint: "限时观测主机流量（默认 10 分钟，最长 30 分钟）；不采集报文内容。可对所选网关的全体 Agent 批量下发。",
     requiresExplicitDispatch: true,
     needsAgent: true,
+    supportsAllAgents: true,
+    multiGatewayBatch: true,
     form: "watch-flow",
   },
   {
     kind: "gateway.agent-fact-extract",
     label: "Agent 事实抽取",
-    hint: "抽取扩展事实；目前只支持进程面（process）。",
+    hint: "抽取扩展事实；目前只支持进程面（process）。可对所选网关的全体 Agent 批量下发。",
     requiresExplicitDispatch: true,
     needsAgent: true,
+    supportsAllAgents: true,
+    multiGatewayBatch: true,
     form: "fact-extract",
   },
   {

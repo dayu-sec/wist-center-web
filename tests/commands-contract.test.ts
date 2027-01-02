@@ -369,8 +369,9 @@ assert(
 
 // 3.8b 「全体 Agent」批量：
 //   · 发现快照（立即重采）：只支持单网关（multiGatewayBatch 不得为 true）；
-//   · Agent 调查 / Agent 自检：可跨所选多个网关（multiGatewayBatch = true）；
-//   · 限时观测 / 事实抽取：不支持全体 Agent。
+//   · Agent 调查 / 自检 / 限时观测 / 事实抽取：可跨所选多个网关
+//     （multiGatewayBatch = true）；
+//   · 网关级 kind（体检 / 上报 / 重启）不涉及 Agent 批量。
 assert(
   findAdminCommandKind("gateway.agent-fact-refresh")?.supportsAllAgents === true,
   "发现快照（立即重采）必须支持「该网关全体 Agent」",
@@ -379,14 +380,23 @@ assert(
   findAdminCommandKind("gateway.agent-fact-refresh")?.multiGatewayBatch !== true,
   "发现快照只能单网关全体，不能跨多个网关",
 );
-for (const kind of ["gateway.agent-investigate", "gateway.agent-self-check"]) {
+for (const kind of [
+  "gateway.agent-investigate",
+  "gateway.agent-self-check",
+  "gateway.agent-watch-flow",
+  "gateway.agent-fact-extract",
+]) {
   assert(
     findAdminCommandKind(kind)?.supportsAllAgents === true &&
       findAdminCommandKind(kind)?.multiGatewayBatch === true,
     `${kind} 必须支持全 Gateway 批量（所选网关全体 Agent）`,
   );
 }
-for (const kind of ["gateway.agent-watch-flow", "gateway.agent-fact-extract"]) {
+for (const kind of [
+  "gateway.diagnose",
+  "gateway.report-agents",
+  "gateway.restart-process",
+]) {
   assert(
     findAdminCommandKind(kind)?.supportsAllAgents !== true,
     `${kind} 不应声明支持全体 Agent`,
@@ -484,6 +494,41 @@ const badBatch = buildAgentBatchRequests(
 );
 assert(badBatch.error !== undefined, "题面非法时整批不构造请求");
 assert(badBatch.requests.length === 0, "题面非法时请求列表为空");
+
+// 3.8d 限时观测 / 事实抽取：同样按 (网关, Agent) 批量，参数逐台带上。
+const watchBatch = buildAgentBatchRequests(
+  "gateway.agent-watch-flow",
+  batchTargets.slice(0, 2),
+  { ...EMPTY_COMMAND_FORM, agentId: "", durationSeconds: "600", ports: "22" },
+  { reason: "批量观测" },
+);
+assert(watchBatch.error === undefined, "观测批量不应报错");
+assert(
+  watchBatch.requests.length === 2 &&
+    watchBatch.requests[0].dispatch_now === false &&
+    watchBatch.requests[0].payload.agent_id === "agent-1" &&
+    watchBatch.requests[0].payload.duration_seconds === 600 &&
+    (watchBatch.requests[0].payload.ports as number[]).join(",") === "22" &&
+    watchBatch.requests[1].payload.agent_id === "agent-2" &&
+    watchBatch.requests[1].target.ids.join(",") === "gw-1",
+  `观测批量 payload 不对：${JSON.stringify(watchBatch.requests)}`,
+);
+const factBatch = buildAgentBatchRequests(
+  "gateway.agent-fact-extract",
+  [{ gatewayId: "gw-2", agentId: "agent-9" }],
+  { ...EMPTY_COMMAND_FORM, agentId: "", factKind: "process", maxEntries: "20" },
+  {},
+);
+assert(factBatch.error === undefined, "事实抽取批量不应报错");
+assert(
+  factBatch.requests.length === 1 &&
+    factBatch.requests[0].target.ids.join(",") === "gw-2" &&
+    factBatch.requests[0].payload.agent_id === "agent-9" &&
+    factBatch.requests[0].payload.fact_kind === "process" &&
+    factBatch.requests[0].payload.max_entries === 20 &&
+    factBatch.requests[0].dispatch_now === false,
+  `事实抽取批量 payload 不对：${JSON.stringify(factBatch.requests)}`,
+);
 
 // 3.9 创建请求体：高危 kind 永远 dispatch_now=false。
 const highRisk = buildCreateCommandRequest(
