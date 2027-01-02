@@ -5,6 +5,16 @@
 
 > 说明：0.1.3 之前未单独维护本文件；自 0.1.3 起记录。
 
+## [0.54.0-alpha] - 2027-01-02
+
+### 修正
+
+- 「指令」页的调查（单台 / 批量）下发前按 Agent 自报的能力面 ∩ 授权（`dataManifest.investigationCapabilities` /
+  `investigationGranted`）过滤：不支持的题面（旧 agentd / 非 Linux / 未授权）直接跳过并列出原因，
+  不再把注定 409 `investigation_unsupported` 的指令发到网关；批量预览显示跳过台数。
+- 批量待下发确认栏移到待下发列表上方并持久化到 `sessionStorage`：刷新后仍可一次点
+  「确认下发（N 条）」，无需逐行点「立即下发」。
+
 ## [0.53.0-alpha] - 2027-01-02
 
 ### 新增
